@@ -25,15 +25,11 @@ extension MainView {
                         .padding(.top, portraitLibraryTop ?? 0)
                 }
             }
-        } else if UIDevice.current.userInterfaceIdiom == .phone {
-            // iOS 27.1 stacks the phone's toolbar vertically, so toolbar search would float over the sidebar rows.
+        } else {
+            // Keep search in the detail navigation bar so the floating toolbar does not size it.
             desktopView(
                 availableWidth: size.width, detailSearchPlacement: .navigationBarDrawer(displayMode: .always)
             )
-        } else {
-            desktopView(availableWidth: size.width)
-                // Own floating search at the screen level so the playback panel doesn't clip it.
-                .searchable(text: $browsingState.searchText, placement: .toolbar, prompt: "Search")
         }
     }
 
