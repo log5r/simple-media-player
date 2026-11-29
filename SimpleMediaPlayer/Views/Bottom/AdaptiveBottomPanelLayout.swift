@@ -50,11 +50,33 @@ struct AdaptiveBottomPanelPlacement: Equatable {
     let controls: CGRect
     let display: CGRect
 
-    /// The seek row starts at the controls and ends at the outside edge of the LED plate.
+    /// The seek row uses the control and LED plate insets within the safe area.
     var seekRange: Range<CGFloat> {
         let start = controls.minX + AdaptiveBottomPanelMetrics.compactPadding
         let end = display.maxX - AdaptiveBottomPanelMetrics.displayPadding
         return start..<max(start, end)
+    }
+
+    /// Extend only the LED edges that already meet the panel bounds, clear of any reserved regions.
+    func displayFrame(in bounds: CGRect, extendingTo panelSize: CGSize, avoiding reservedFrames: [CGRect]) -> CGRect {
+        func isClear(_ strip: CGRect) -> Bool {
+            reservedFrames.allSatisfy { reservation in
+                let overlap = reservation.intersection(strip)
+                return overlap.isEmpty
+            }
+        }
+
+        var frame = display
+        guard !frame.isEmpty else { return frame }
+        if frame.maxX == bounds.maxX && panelSize.width > frame.maxX {
+            let strip = CGRect(x: frame.maxX, y: frame.minY, width: panelSize.width - frame.maxX, height: frame.height)
+            if isClear(strip) { frame.size.width += strip.width }
+        }
+        if frame.maxY == bounds.maxY && panelSize.height > frame.maxY {
+            let strip = CGRect(x: frame.minX, y: frame.maxY, width: frame.width, height: panelSize.height - frame.maxY)
+            if isClear(strip) { frame.size.height += strip.height }
+        }
+        return frame
     }
 
     /// A full-height vertical division changes the control width independently of the deck's height.
