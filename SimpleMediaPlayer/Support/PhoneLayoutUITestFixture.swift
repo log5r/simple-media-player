@@ -69,7 +69,7 @@ enum PhoneLayoutUITestFixture {
                 album: usesOtherGroup ? "Other Album" : "Layout Album",
                 genre: usesOtherGroup ? "Other Genre" : nil,
                 duration: TimeInterval(duration), isVideo: index == 1 && videoURL != nil,
-                lyricsRaw: "[00:00.00]First lyric\n[00:20.00]Second lyric\n[00:40.00]Third lyric",
+                lyricsRaw: lyrics(for: index),
                 bookmarkData: bookmark, fileName: url.lastPathComponent
             )
             context.insert(item)
@@ -82,6 +82,18 @@ enum PhoneLayoutUITestFixture {
             try ArtworkUITestFixture.addArtwork(in: context)
         }
         try context.save()
+    }
+
+    private static func lyrics(for index: Int) -> String {
+        guard ProcessInfo.processInfo.arguments.contains("--ui-testing-synced-lyrics") else {
+            return "[00:00.00]First lyric\n[00:20.00]Second lyric\n[00:40.00]Third lyric"
+        }
+        // Both tracks select line 48 at the start, well below the top of the lyrics viewport.
+        let opening = "[00:00.00]" + (index == 1 ? "Opening lyric" : "Next track lyric")
+        let later = "[00:28.00]" + (index == 1 ? "Later lyric" : "Next track later lyric")
+        let openingLines = Array(repeating: "[00:00.00]Opening verse", count: 48) + [opening]
+        let laterLines = Array(repeating: "[00:28.00]Later verse", count: 48) + [later]
+        return (openingLines + laterLines).joined(separator: "\n")
     }
 
     private static func videoFixtureURL() throws -> URL? {
