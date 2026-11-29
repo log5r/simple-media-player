@@ -19,6 +19,7 @@ struct InspectionFixture {
     init(
         recorder: ImportOperationRecorder,
         beforeIsVideoFile: @escaping @Sendable (URL) -> Void = { _ in },
+        afterOpenAudioFile: @escaping @Sendable () -> Void = {},
         beforeBookmark: @escaping @Sendable (URL) throws -> Void = { _ in },
         readFingerprint: @escaping @Sendable (URL) throws -> String = MediaImportFingerprint.read(from:),
         copyFile: @escaping @Sendable (URL, URL, @escaping @Sendable () -> Bool) throws -> Void
@@ -45,6 +46,7 @@ struct InspectionFixture {
             openAudioFile: { url in
                 recorder.record(.openAudioFile)
                 try defaults.openAudioFile(url)
+                afterOpenAudioFile()
             },
             makeBookmark: { url in
                 recorder.record(.makeBookmark)
