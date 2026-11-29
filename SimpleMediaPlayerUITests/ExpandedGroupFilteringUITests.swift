@@ -113,14 +113,9 @@ final class ExpandedGroupFilteringUITests: XCTestCase {
         toolbarButton(identifier: "advancedSearchButton", title: "Filters", in: app).tap()
         let field = app.textFields["Title"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        replaceText(title, in: field, app: app)
-        // The filter popover needs its full height for Done to receive the tap.
-        let hide = app.buttons["Hide keyboard"].firstMatch
-        if hide.waitForExistence(timeout: 2), hide.frame.intersects(app.frame) {
-            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: hide)
-            wait(for: [hittable], timeout: 5)
-            hide.tap()
-        }
+        field.tap()
+        // Return restores the available height so the popover's Done button can receive the tap.
+        field.typeText(title + "\n")
         waitForExpandedContent(in: app)
         let done = app.buttons["advancedSearchDoneButton"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
@@ -137,18 +132,6 @@ final class ExpandedGroupFilteringUITests: XCTestCase {
         app.buttons["advancedSearchDoneButton"].tap()
         waitForFilterDismissal(in: app)
         waitForValue("\"title\":\"\"", in: duoDiagnostic("duoSearchMetrics", in: app))
-    }
-
-    @MainActor private func replaceText(_ text: String, in field: XCUIElement, app: XCUIApplication) {
-        let currentValue = field.value as? String ?? ""
-        let hasText = currentValue.isEmpty == false && currentValue != field.placeholderValue
-        field.tap()
-        if hasText { app.typeKey("a", modifierFlags: .command) }
-        if text.isEmpty == false {
-            field.typeText(text)
-        } else if hasText {
-            field.typeText(XCUIKeyboardKey.delete.rawValue)
-        }
     }
 
     @MainActor private func waitForFilterDismissal(in app: XCUIApplication) {
