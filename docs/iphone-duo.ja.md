@@ -110,6 +110,24 @@ CUAなどの制御プログラムでDevice Hubを操作する場合は、上の�
 
 FullScreenVideoLayoutTestsで動画の上側配置と操作部の下側配置、分割領域のマージンとローカル座標、完全に開いた状態、横向き、画面を分割しない領域を確認します。縦向きの半折りでDuoFullScreenVideoUITestsを実行すると、生成した動画で実際の分割領域と配置を比較し、両ボタンが分割領域より下にあり、動画と重ならず44pt以上の操作領域を持つことを確認できます。一時停止・再開、ダブルタップで閉じる操作、閉じるボタンも確認します。xcodebuildの環境に`TEST_RUNNER_DUO_FULL_SCREEN_TEST_LANGUAGE=ja`を指定すると、日本語のラベルで同じ検証を実行します。既定は英語です。姿勢や画面座標が一致しない場合はskipします。フルスクリーン再生中に完全に開く・回転する遷移は手動で確認します。`--ui-testing-duo-layout`では`fullScreenVideoMetrics`が動画の配置領域を返すため、有効な分割領域と比較できます。
 
+## App Store 用スクリーンショットの撮影
+
+Device Hub で iPhone Duo の姿勢を選んでから向きを設定します。外側画面は Closed、内側画面は Open で、縦向きと横向きを各1枚撮影します。開閉の直後は、撮影する画面の向きを確認し直します。
+
+`xcrun simctl io 'iPhone Duo' enumerate` で外側の `LCD` と内側の `LCD-1` を確認し、撮影時は両方とも `--display` で指定します。Xcode 27.2 では、指定を省略すると画面を選べず撮影に失敗する場合があります。次は、外側の画面 ID が `1` の場合の縦向きの例です。
+
+```sh
+xcrun simctl io 'iPhone Duo' screenshot --display=1 --type=jpeg --mask=ignored outer-portrait.jpg
+xcrun simctl io 'iPhone Duo' screenshot --display=LCD-1 --type=jpeg --mask=ignored inner-portrait.jpg
+```
+
+撮影後は、4枚の画素数を仕様と照合し、`hasAlpha: no` を確認します。Xcode 27.2 で撮影した PNG には `--mask=ignored` を付けてもアルファチャンネルが含まれたため、この手順では JPEG を指定します。画素数と確認結果は [Wiki の TestFlight 配布準備](https://github.com/log5r/simple-media-player/wiki/TestFlight-Distribution-Preparation) を参照してください。
+
+```sh
+sips -g pixelWidth -g pixelHeight -g hasAlpha \
+  outer-portrait.jpg outer-landscape.jpg inner-portrait.jpg inner-landscape.jpg
+```
+
 ## Appleの資料
 
 [Preparing your app for iPhone Duo](https://developer.apple.com/documentation/technologyoverviews/preparing-your-app-for-iphone-duo)、[Prepare your app for iPhone Duo](https://developer.apple.com/iphone-duo/prepare/)、[Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)と、Tech Talkの[Prepare your app for iPhone Duo](https://developer.apple.com/videos/play/tech-talks/111461/)、[Adapt tab bars and toolbars](https://developer.apple.com/videos/play/tech-talks/111462/)、[Adapt custom layouts](https://developer.apple.com/videos/play/tech-talks/111463/)、[Displays and scenes](https://developer.apple.com/videos/play/tech-talks/111464/)に従います。App Storeのスクリーンショットの要件は、Wikiの[TestFlight配布準備](https://github.com/log5r/simple-media-player/wiki/TestFlight-Distribution-Preparation)に記録します。

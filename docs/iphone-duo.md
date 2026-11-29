@@ -110,6 +110,24 @@ Results, measured geometry, and unverified conditions are recorded in the [GitHu
 
 FullScreenVideoLayoutTests verifies the upper video and lower control areas, division margins and local coordinates, unfolding, landscape, and non-splitting regions. Run DuoFullScreenVideoUITests in partially folded portrait to check the video frame against the actual division, ensure both buttons stay below it without overlapping the video and retain 44pt touch targets, and test pause/resume, double-tap to close, and the Close button with a generated video. Set `TEST_RUNNER_DUO_FULL_SCREEN_TEST_LANGUAGE=ja` in the xcodebuild environment to repeat the check with Japanese labels; English is the default. The case skips if the posture or screen coordinates do not match. Manually unfold and rotate during full-screen playback to check the transition. With `--ui-testing-duo-layout`, `fullScreenVideoMetrics` reports the assigned video frame for comparison with the active division.
 
+## Taking App Store screenshots
+
+In Device Hub, select the iPhone Duo pose before setting the orientation. Capture one portrait and one landscape screenshot of the outer display in Closed and of the inner display in Open. Recheck the active display's orientation after opening or closing the simulator.
+
+Run `xcrun simctl io 'iPhone Duo' enumerate` to identify the outer `LCD` and inner `LCD-1`, then pass `--display` for each capture. In Xcode 27.2, the command can fail to choose a display when you omit this option. These portrait examples use `1` as the outer display ID.
+
+```sh
+xcrun simctl io 'iPhone Duo' screenshot --display=1 --type=jpeg --mask=ignored outer-portrait.jpg
+xcrun simctl io 'iPhone Duo' screenshot --display=LCD-1 --type=jpeg --mask=ignored inner-portrait.jpg
+```
+
+Check the dimensions of all four files and verify `hasAlpha: no`. Xcode 27.2 PNG captures contained an alpha channel even with `--mask=ignored`, so these commands request JPEG. See the [TestFlight distribution preparation wiki page](https://github.com/log5r/simple-media-player/wiki/TestFlight-Distribution-Preparation) for the required dimensions and measured results.
+
+```sh
+sips -g pixelWidth -g pixelHeight -g hasAlpha \
+  outer-portrait.jpg outer-landscape.jpg inner-portrait.jpg inner-landscape.jpg
+```
+
 ## Apple References
 
 The implementation follows [Preparing your app for iPhone Duo](https://developer.apple.com/documentation/technologyoverviews/preparing-your-app-for-iphone-duo), [Prepare your app for iPhone Duo](https://developer.apple.com/iphone-duo/prepare/), [Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo), and the Tech Talks [Prepare your app for iPhone Duo](https://developer.apple.com/videos/play/tech-talks/111461/), [Adapt tab bars and toolbars](https://developer.apple.com/videos/play/tech-talks/111462/), [Adapt custom layouts](https://developer.apple.com/videos/play/tech-talks/111463/), and [Displays and scenes](https://developer.apple.com/videos/play/tech-talks/111464/). App Store screenshot requirements are recorded in the [TestFlight distribution preparation](https://github.com/log5r/simple-media-player/wiki/TestFlight-Distribution-Preparation) page of the Wiki.
