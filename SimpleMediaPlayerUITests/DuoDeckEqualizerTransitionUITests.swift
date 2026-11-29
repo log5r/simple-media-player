@@ -41,7 +41,7 @@ final class DuoDeckEqualizerTransitionUITests: XCTestCase {
     @MainActor private func verifyTransition(to posture: String, portrait: Bool, folded: Bool) throws {
         let app = launch()
         let layout = duoDiagnostic("duoLayoutMetrics", in: app)
-        try checkpoint("Closed portrait")
+        try duoInteractiveCheckpoint("Closed portrait")
         waitForMetrics(layout, timeout: 120, consecutiveMatches: 3) { values in
             let insets = values["safeArea"] as? [String: Double] ?? [:]
             return values["layout"] as? String == "compact" && values["portrait"] as? Bool == true
@@ -54,7 +54,7 @@ final class DuoDeckEqualizerTransitionUITests: XCTestCase {
         playbackBeforeFolding = try playbackIdentity(in: app)
 
         // Keep the same sheet open across the size-class and posture change.
-        try checkpoint(posture + " with deck equalizer open")
+        try duoInteractiveCheckpoint(posture + " with deck equalizer open")
         let diagnostics = duoDiagnostic("duoEqualizerMetrics", in: app)
         waitForMetrics(diagnostics, timeout: 120, consecutiveMatches: 3) { values in
             values["layout"] as? String == "expanded" && values["portrait"] as? Bool == portrait
@@ -184,35 +184,9 @@ final class DuoDeckEqualizerTransitionUITests: XCTestCase {
     ) throws {
         guard usesCheckpointGate else { return }
         let title = isPresented ? "Hide Equalizer" : "Show Equalizer"
-        try checkpoint("Inspect \(title) in \(posture)", marker: "DuoMenuStep")
+        try duoInteractiveCheckpoint("Inspect \(title) in \(posture)", marker: "DuoMenuStep")
         try assertEqualizer(isPresented: isPresented, in: app)
         try assertPosture(portrait: portrait, folded: folded, in: app)
-    }
-
-    private func checkpoint(_ step: String, marker: String = "DuoPostureStep") throws {
-        print("\(marker) \(step)")
-        fflush(nil)
-        guard let token = ProcessInfo.processInfo.environment["DUO_INTERACTIVE_GATE_TOKEN"] else { return }
-        let safeToken = token.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : "_" }
-            .joined().prefix(32)
-        let readyFile = FileManager.default.temporaryDirectory
-            .appendingPathComponent("duo-\(safeToken)-\(UUID().uuidString).ready")
-        let files = FileManager.default
-        if files.fileExists(atPath: readyFile.path) { try files.removeItem(at: readyFile) }
-        print("DuoInteractiveGate \(readyFile.path)")
-        fflush(nil)
-        // This waits in the test runner only. Simulator AX polling resumes after the host finishes its UI actions.
-        let deadline = ProcessInfo.processInfo.systemUptime + 600
-        while !files.fileExists(atPath: readyFile.path), ProcessInfo.processInfo.systemUptime < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
-        }
-        guard files.fileExists(atPath: readyFile.path) else {
-            throw NSError(domain: "DuoInteractiveGate", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Timed out after 600 seconds waiting for the controller to create "
-                    + readyFile.path + " after completing: " + step
-            ])
-        }
-        try files.removeItem(at: readyFile)
     }
 
     @MainActor private func waitForMetrics(

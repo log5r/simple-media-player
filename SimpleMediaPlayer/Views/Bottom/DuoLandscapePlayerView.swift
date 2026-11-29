@@ -63,6 +63,9 @@ struct DuoLandscapePlayerView: View {
                 cornerShape: shape, layout: height >= 230 ? .phoneDeck : .standard
             )
         }
+        #if DEBUG
+        .modifier(DuoPanelRegionDiagnostics(regionID: "duoLandscapeLEDPlate"))
+        #endif
         // The plate's trailing edge meets the page switcher's 16 pt edge below it.
         .padding(.vertical, 7)
         .padding(.leading, IPhoneDeckLayout.gutter / 2).padding(.trailing, IPhoneDeckLayout.gutter)
@@ -75,6 +78,9 @@ struct DuoLandscapePlayerView: View {
         return ScrollView([.horizontal, .vertical]) {
             VStack(spacing: IPhoneDeckLayout.rowSpacing) {
                 SeekBarView(player: player, drawsOnPanel: true)
+                    #if DEBUG
+                    .modifier(DuoPanelRegionDiagnostics(regionID: "duoLandscapeSeek"))
+                    #endif
                 AdaptiveBottomControlsView(
                     player: player, selectedItem: selectedItem, queue: queue, palette: palette,
                     width: contentWidth, layout: .ledHalf, playItem: playItem, requestSaveCopy: requestSaveCopy,

@@ -58,5 +58,31 @@ extension XCTestCase {
             NSPredicate(format: "identifier == %@", identifier)
         ).firstMatch
     }
+
+    func duoInteractiveCheckpoint(_ step: String, marker: String = "DuoPostureStep") throws {
+        print("\(marker) \(step)")
+        fflush(nil)
+        guard let token = ProcessInfo.processInfo.environment["DUO_INTERACTIVE_GATE_TOKEN"] else { return }
+        let safeToken = token.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : "_" }
+            .joined().prefix(32)
+        let readyFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("duo-\(safeToken)-\(UUID().uuidString).ready")
+        let files = FileManager.default
+        if files.fileExists(atPath: readyFile.path) { try files.removeItem(at: readyFile) }
+        print("DuoInteractiveGate \(readyFile.path)")
+        fflush(nil)
+        // This waits in the test runner only. Simulator AX polling resumes after the host finishes its UI actions.
+        let deadline = ProcessInfo.processInfo.systemUptime + 600
+        while !files.fileExists(atPath: readyFile.path), ProcessInfo.processInfo.systemUptime < deadline {
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        guard files.fileExists(atPath: readyFile.path) else {
+            throw NSError(domain: "DuoInteractiveGate", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Timed out after 600 seconds waiting for the controller to create "
+                    + readyFile.path + " after completing: " + step
+            ])
+        }
+        try files.removeItem(at: readyFile)
+    }
 }
 #endif
