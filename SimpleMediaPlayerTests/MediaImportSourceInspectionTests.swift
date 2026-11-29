@@ -46,6 +46,41 @@ struct MediaImportSourceInspectionTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func cancellingDuringAudioInspectionFinishesBeforeTheWorkerReturns() async throws {
+        let recorder = ImportOperationRecorder()
+        let probe = StalledFileOperationProbe()
+        let fixture = try InspectionFixture(recorder: recorder, afterOpenAudioFile: probe.stall)
+        defer {
+            probe.release()
+            fixture.remove()
+        }
+        let source = try fixture.makeAudio(named: "song.wav")
+
+        let caller = Task { @MainActor in
+            await fixture.service.importFiles(from: [source], into: fixture.context, existingItems: [])
+        }
+        defer { caller.cancel() }
+        // Withhold a successful open result, as a file read that has yet to return would.
+        try #require(await probe.waitForEntries(1, timeout: 10), "the import did not open the audio file")
+        #expect(probe.active == 1, "the main actor did not resume while the inspection was blocked")
+        #expect(fixture.service.isImporting)
+        #expect(fixture.service.currentImportFileName == source.lastPathComponent)
+
+        caller.cancel()
+        let summary = await caller.value
+        #expect(probe.active == 1, "the import waited for the blocked inspection after cancellation")
+        #expect(fixture.service.isImporting == false)
+        #expect(summary.createdCount == 0)
+        #expect(summary.errors.isEmpty)
+
+        probe.release()
+        #expect(try fixture.savedItemCount() == 0)
+        #expect(try fixture.items().isEmpty)
+        #expect(try fixture.managedFiles().isEmpty)
+        #expect(recorder.calls(.makeBookmark).isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func cancellingTheCallerWhileTheBookmarkIsHeldRegistersNothing() async throws {
         let recorder = ImportOperationRecorder()
         let hold = ImportWorkerHold()
