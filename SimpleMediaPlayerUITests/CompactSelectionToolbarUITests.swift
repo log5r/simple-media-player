@@ -60,6 +60,13 @@ final class CompactSelectionToolbarUITests: XCTestCase {
         let close = app.buttons["bulkEditCloseButton"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["bulkEditSelectionSummary"].value as? String, "2")
+        if !isJapanese {
+            for label in ["Add Image…", "Remove"] {
+                let button = app.buttons[label]
+                XCTAssertTrue(button.isHittable, label)
+                XCTAssertGreaterThan(button.frame.width, button.frame.height, "Artwork action wraps: \(label)")
+            }
+        }
         close.tap()
         XCTAssertTrue(app.toolbarOverflowButton().waitForExistence(timeout: 5))
         XCTAssertFalse(edit.exists)

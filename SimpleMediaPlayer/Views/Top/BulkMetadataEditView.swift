@@ -131,34 +131,19 @@ struct BulkMetadataEditView: View {
     }
 
     private var bulkArtworkRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Toggle(L10n.string("Artwork"), isOn: fieldBinding(.artwork))
-                .labelsHidden()
-            Text("Artwork")
-                .foregroundStyle(.secondary)
-                .frame(width: 130, alignment: .trailing)
-            HStack(alignment: .top, spacing: 12) {
-                ArtworkView(data: draft.artworkData, isVideo: false, size: 88)
-                VStack(alignment: .leading, spacing: 8) {
-                    Button(L10n.string(draft.artworkData == nil ? "Add Image…" : "Replace Image…")) {
-                        isArtworkImporterPresented = true
-                    }
-                    Button("Remove", role: .destructive) {
-                        artworkLoadRequestID = nil
-                        draft.artworkData = nil
-                        appliedFields.insert(.artwork)
-                        artworkLoadError = nil
-                        clearResult()
-                    }
-                    if let artworkLoadError {
-                        Text(artworkLoadError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
-                    }
-                }
+        BulkMetadataArtworkEditor(
+            appliesArtwork: fieldBinding(.artwork),
+            artworkData: draft.artworkData,
+            loadError: artworkLoadError,
+            selectArtwork: { isArtworkImporterPresented = true },
+            removeArtwork: {
+                artworkLoadRequestID = nil
+                draft.artworkData = nil
+                appliedFields.insert(.artwork)
+                artworkLoadError = nil
+                clearResult()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        )
         .disabled(isSaving)
     }
 
