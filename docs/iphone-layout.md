@@ -88,6 +88,8 @@ When side safe areas leave a short portrait deck, as on iPhone Duo's Closed oute
 A compact landscape deck wide enough for 332 pt of controls, a 220 pt LED, and 16 pt margins places the controls on the left and the LED on the right, so the transport controls show without scrolling.
 Narrower decks stack vertically and scroll.
 
+`IPhoneDeckLayout` defines shared dimensions such as the column margins and row height. The wiki records the measurements before and after the rows were aligned on Closed Duo and iPhone 18 Pro. [Deck column measurements (Japanese)](https://github.com/log5r/simple-media-player/wiki/iPhone-LED-Dock-Layout#デッキのカラム寸法)
+
 ### Lyrics Page (Mockup B-3)
 
 On the Lyrics page, the LED display shrinks to a strip about 90 pt tall, and the lyrics fill the space it frees.
