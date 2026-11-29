@@ -17,25 +17,31 @@ final class DuoPlayerDesignUITests: XCTestCase {
         let led = try regionFrame("expandedLEDRegion", in: app)
         let controls = try regionFrame("expandedControlsRegion", in: app)
         let width = try number("width", in: geometry)
-        XCTAssertEqual(led.width, width / 2, accuracy: 2)
+        let safeArea = try XCTUnwrap(geometry["safeArea"] as? [String: Any])
+        let trailing = try number("trailing", in: safeArea)
+        let bottom = try number("bottom", in: safeArea)
+        let safeTrailingEdge = controls.minX + width
+        XCTAssertGreaterThan(bottom, 0)
         XCTAssertEqual(controls.width, width / 2, accuracy: 2)
-        XCTAssertEqual(led.maxX, controls.minX + width, accuracy: 2)
+        XCTAssertEqual(led.maxX, safeTrailingEdge + trailing, accuracy: 2)
         XCTAssertEqual(led.minX, controls.maxX, accuracy: 2)
         XCTAssertEqual(led.minY, controls.minY, accuracy: 2)
-        XCTAssertEqual(led.height, controls.height, accuracy: 2)
+        XCTAssertEqual(led.maxY, controls.maxY + bottom, accuracy: 2)
         assertPlaybackTargets(in: app, containedIn: controls, deckVolumeRow: true)
         assertDeckVolumeRow(in: app, row: element("volumeControl", in: app).frame)
         assertTouchTarget(element("volumeLevel", in: app), in: app, containedIn: controls)
         XCTAssertEqual(element("phoneRoutePicker", in: app).frame.maxX, controls.maxX - 8, accuracy: 2)
-        let plate = try regionFrame("expandedLEDPlate", in: app)
+        let spectrum = try regionFrame("standardLEDSpectrum", in: app)
+        XCTAssertEqual(spectrum.maxX, led.maxX - 20, accuracy: 2)
+        XCTAssertEqual(spectrum.maxY, led.maxY - 17, accuracy: 2)
         let elapsed = app.staticTexts["seekElapsedTime"]
         let remaining = app.staticTexts["seekRemainingTime"]
         XCTAssertTrue(elapsed.exists)
         XCTAssertTrue(remaining.exists)
         XCTAssertEqual(elapsed.frame.minX, controls.minX + 8, accuracy: 2)
-        XCTAssertEqual(remaining.frame.maxX, plate.maxX, accuracy: 2)
+        XCTAssertEqual(remaining.frame.maxX, safeTrailingEdge - 7, accuracy: 2)
         XCTAssertTrue(app.sliders["Playback Position"].isHittable)
-        attach(app, name: "Duo Open landscape LED right half")
+        attach(app, name: "Duo Open landscape LED in the safe area")
     }
 
     @MainActor func testPortraitVisualsStayAboveControlsAndLibraryReturns() throws {

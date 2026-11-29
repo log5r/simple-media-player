@@ -151,6 +151,9 @@ struct LEDDisplayView: View {
 
             VisualizerHostView(player: player, palette: palette)
                 .frame(height: visualizerHeight)
+                #if DEBUG && os(iOS)
+                .modifier(DuoPanelRegionDiagnostics(regionID: "standardLEDSpectrum"))
+                #endif
         }
     }
 

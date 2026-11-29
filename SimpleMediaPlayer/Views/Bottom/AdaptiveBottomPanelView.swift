@@ -33,25 +33,22 @@ struct AdaptiveBottomPanelView: View {
             let bounds = CGRect(x: 0, y: seekHeight, width: proxy.size.width,
                                 height: max(0, proxy.size.height - seekHeight))
             let displaySide: LEDPanelSide = DeckReservedRegions.hasDisplayDivision(in: proxy) ? .right : panelSide
+            let reservedFrames = DeckReservedRegions.activeFrames(in: proxy)
             let placement = AdaptiveBottomPanelPlacement.make(
-                in: bounds, avoiding: DeckReservedRegions.activeFrames(in: proxy),
-                side: displaySide, layout: layout
+                in: bounds, avoiding: reservedFrames, side: displaySide, layout: layout
             )
             let regionControlWidth = placement.controlWidthForVerticalDivision(
                 in: bounds, divisionFrames: DeckReservedRegions.activeDivisionFrames(in: proxy)
             )
             ZStack(alignment: .topLeading) {
                 if usesDuoOpenLandscapePanel { seekBar(in: placement.seekRange) }
-                display(in: placement.display, side: displaySide)
-                    .frame(width: placement.display.width, height: placement.display.height)
-                    .clipped()
-                    #if DEBUG
-                    .modifier(DuoPanelRegionDiagnostics(regionID: "expandedLEDRegion"))
-                    #endif
-                    .offset(x: placement.display.minX, y: placement.display.minY)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Display")
-                    .accessibilityIdentifier("expandedLEDRegion")
+                GeometryReader { displayProxy in
+                    let displayFrame = placement.displayFrame(
+                        in: bounds, extendingTo: displayProxy.size, avoiding: reservedFrames
+                    )
+                    positionedDisplay(in: displayFrame, side: displaySide)
+                }
+                .ignoresSafeArea(.container, edges: usesDuoOpenLandscapePanel ? [.trailing, .bottom] : [])
                 controls(in: placement.controls)
                     .frame(width: placement.controls.width, height: placement.controls.height)
                     .contentShape(Rectangle())
@@ -83,6 +80,19 @@ struct AdaptiveBottomPanelView: View {
             .frame(width: range.upperBound - range.lowerBound)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredSeekHeight = $0 }
             .offset(x: range.lowerBound)
+    }
+
+    private func positionedDisplay(in region: CGRect, side: LEDPanelSide) -> some View {
+        display(in: region, side: side)
+            .frame(width: region.width, height: region.height)
+            .clipped()
+            #if DEBUG
+            .modifier(DuoPanelRegionDiagnostics(regionID: "expandedLEDRegion"))
+            #endif
+            .offset(x: region.minX, y: region.minY)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Display")
+            .accessibilityIdentifier("expandedLEDRegion")
     }
 
     private func display(in region: CGRect, side: LEDPanelSide) -> some View {

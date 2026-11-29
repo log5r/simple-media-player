@@ -29,6 +29,11 @@ struct AdaptiveBottomPanelTests {
         #expect(placement.controls.height == 216)
         #expect(placement.display.maxY == placement.controls.minY)
         #expect(placement.controls.width == width)
+
+        let panelSize = CGSize(width: width + 84, height: height + 34)
+        let display = placement.displayFrame(in: bounds, extendingTo: panelSize, avoiding: [])
+        #expect(display.maxX == panelSize.width)
+        #expect(display.maxY == placement.controls.minY)
     }
 
     @Test(arguments: [CGFloat(500), CGFloat(867)])
@@ -41,6 +46,24 @@ struct AdaptiveBottomPanelTests {
         )
 
         #expect(placement.seekRange == 35..<(bounds.maxX - 7))
+    }
+
+    @Test func openLandscapeLEDExtendsOnlyIntoUnobstructedSpace() {
+        let bounds = CGRect(x: 0, y: 44, width: 867, height: 216)
+        let placement = AdaptiveBottomPanelPlacement.make(in: bounds, avoiding: [], side: .right, layout: .ledHalf)
+        let panelSize = CGSize(width: 951, height: 294)
+        let display = placement.displayFrame(in: bounds, extendingTo: panelSize, avoiding: [])
+        #expect(display == CGRect(x: 433.5, y: 44, width: 517.5, height: 250))
+
+        let cornerOcclusion = CGRect(x: 880, y: 270, width: 60, height: 24)
+        let clearDisplay = placement.displayFrame(in: bounds, extendingTo: panelSize, avoiding: [cornerOcclusion])
+        #expect(clearDisplay.maxX == panelSize.width)
+        #expect(clearDisplay.maxY == bounds.maxY)
+
+        let sideOcclusion = CGRect(x: 880, y: 44, width: 60, height: 40)
+        let narrowDisplay = placement.displayFrame(in: bounds, extendingTo: panelSize, avoiding: [sideOcclusion])
+        #expect(narrowDisplay.maxX == bounds.maxX)
+        #expect(narrowDisplay.maxY == panelSize.height)
     }
 
     @Test func equalHalvesRequireEnoughSpaceForBothTouchControlRegions() {
