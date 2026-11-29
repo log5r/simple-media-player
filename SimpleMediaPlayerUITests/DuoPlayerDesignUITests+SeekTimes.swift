@@ -20,12 +20,22 @@ extension DuoPlayerDesignUITests {
         assertSeekTimesFit(in: app, contentSizeCategory: category, within: seek)
     }
 
-    /// Open the deck on the outside display first. Launching directly in Open landscape shows the library.
     @MainActor func testOpenLandscapeDeckShowsFullAccessibilitySeekTimes() throws {
+        let category = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
+        try withOpenLandscapeDeck(contentSizeCategory: category) { app, player in
+            let controls = player.otherElements["expandedControlsRegion"]
+            let visibleControls = controls.frame.intersection(app.windows.firstMatch.frame)
+            assertSeekTimesFit(in: controls, contentSizeCategory: category, within: visibleControls)
+        }
+    }
+
+    /// Open the deck on the outside display first. Launching directly in Open landscape shows the library.
+    @MainActor func withOpenLandscapeDeck(
+        contentSizeCategory: UIContentSizeCategory, verify: (XCUIApplication, XCUIElement) throws -> Void
+    ) throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["DUO_INTERACTIVE_POSE_TESTS"] == "1",
                           "Start Closed and change to Open landscape in Device Hub when prompted.")
-        let category = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
-        let app = launchPlayer(contentSizeCategory: category)
+        let app = launchPlayer(contentSizeCategory: contentSizeCategory)
         let layout = duoDiagnostic("duoLayoutMetrics", in: app)
         XCTAssertTrue(layout.waitForExistence(timeout: 10))
         let initial = try metrics(layout)
@@ -41,17 +51,15 @@ extension DuoPlayerDesignUITests {
         let close = app.buttons["phoneDeckClose"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
 
-        print("DuoPostureStep Open landscape")
-        fflush(nil)
+        try duoInteractiveCheckpoint("Open landscape")
         let player = app.otherElements["duoLandscapePlayer"]
         XCTAssertTrue(player.waitForExistence(timeout: 120))
-        let controls = player.otherElements["expandedControlsRegion"]
-        let visibleControls = controls.frame.intersection(app.windows.firstMatch.frame)
-        assertSeekTimesFit(in: controls, contentSizeCategory: category, within: visibleControls)
+        try verify(app, player)
 
         close.tap()
         XCTAssertTrue(layout.waitForExistence(timeout: 5))
         let geometry = try metrics(layout)
+        XCTAssertEqual(geometry["layout"] as? String, "expanded")
         XCTAssertEqual(geometry["hasActiveDivision"] as? Bool, false, "Open the Duo fully.")
         XCTAssertEqual(geometry["portrait"] as? Bool, false)
     }

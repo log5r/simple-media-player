@@ -4,6 +4,40 @@ import XCTest
 
 /// The Duo player's rows follow the phone deck: one 16 pt column, 44 pt rows, and Mute | slot | AirPlay.
 extension DuoPlayerDesignUITests {
+    @MainActor func testOpenLandscapeDeckAlignsControlsAndPageSwitcher() throws {
+        try withOpenLandscapeDeck(contentSizeCategory: .large) { app, player in
+            let controls = try regionFrame("expandedControlsRegion", in: app)
+            let seek = try regionFrame("duoLandscapeSeek", in: app)
+            let plate = try regionFrame("duoLandscapeLEDPlate", in: app)
+            let pages = try regionFrame("phoneDeckPageSwitcher", in: app)
+            let library = player.buttons["duoShowLibrary"]
+            let navigation = [library, player.buttons["equalizerButton"], player.buttons["lyricsButton"],
+                              player.buttons["settingsButton"]]
+            let pitch = player.buttons["pitchButton"]
+            let next = player.buttons["nextTrackButton"]
+            let volume = player.descendants(matching: .any).matching(identifier: "volumeControl").firstMatch
+            for control in navigation + [pitch, next, volume] {
+                XCTAssertTrue(control.exists, control.identifier)
+            }
+
+            XCTAssertEqual(pages.minX, controls.minX + 16, accuracy: 1, "Page switcher leading edge")
+            XCTAssertEqual(pages.maxX, plate.maxX, accuracy: 1, "Page switcher and LED trailing edges")
+            let rows = [("Seek", seek), ("Playback", pitch.frame.union(next.frame)),
+                        ("Volume", volume.frame), ("Navigation", library.frame)]
+            print("DuoDeckFrames controls=\(controls) LED=\(plate) pages=\(pages) rows=\(rows)")
+            for (name, row) in rows {
+                XCTAssertEqual(row.minX, pages.minX, accuracy: 1, "\(name) leading edge")
+                XCTAssertEqual(row.height, 44, accuracy: 1, "\(name) row height")
+            }
+            for (left, right) in zip(navigation, navigation.dropFirst()) {
+                XCTAssertLessThan(left.frame.maxX, right.frame.minX, "Navigation cells run from left to right")
+                XCTAssertEqual(left.frame.minY, right.frame.minY, accuracy: 1, "Navigation cells share one row")
+                XCTAssertEqual(left.frame.width, right.frame.width, accuracy: 1, "Navigation cells are equal")
+                XCTAssertEqual(right.frame.height, 44, accuracy: 1, "Navigation cell height")
+            }
+        }
+    }
+
     /// The deck-style volume row replaces the step buttons in the matching Duo layouts.
     @MainActor func assertPlaybackTargets(
         in app: XCUIApplication, containedIn frame: CGRect, deckVolumeRow: Bool = false
