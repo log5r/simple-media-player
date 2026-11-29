@@ -88,6 +88,8 @@ iPhone DuoのClosedの外側画面のように縦の安全領域が狭い場合�
 compactの横向きで、操作部332ptとLED 220ptと左右の余白16ptずつが入る幅があれば、操作部を左、LEDを右に並べ、再生操作をスクロールせずに表示します。
 幅が足りない場合は、縦に並べてスクロールします。
 
+カラムの余白や行の高さなどの共通寸法は`IPhoneDeckLayout`に定義しています。Duo ClosedとiPhone 18 Proでカラムを統一したときの変更前後の寸法は、Wikiの採寸記録を参照してください。 [デッキのカラム寸法](https://github.com/log5r/simple-media-player/wiki/iPhone-LED-Dock-Layout#デッキのカラム寸法)
+
 ### 歌詞ページ（モックアップB-3）
 
 歌詞ページでは、LED表示を高さ約90ptの帯に縮め、空いた領域に歌詞を表示します。
