@@ -8,6 +8,8 @@ enum AdaptiveBottomPanelMetrics {
     static let minimumTransportWidth: CGFloat = 224
     static let combinedButtonsWidth: CGFloat = 382
     static let classicLEDHeight: CGFloat = 117
+    static let compactPadding: CGFloat = 8
+    static let displayPadding: CGFloat = 7
     static let compactControlsHeight: CGFloat = 112
     static let compactMeterHeight: CGFloat = 96
     static let compactSpacing: CGFloat = 8
@@ -47,6 +49,13 @@ enum AdaptiveBottomPanelMetrics {
 struct AdaptiveBottomPanelPlacement: Equatable {
     let controls: CGRect
     let display: CGRect
+
+    /// The seek row starts at the controls and ends at the outside edge of the LED plate.
+    var seekRange: Range<CGFloat> {
+        let start = controls.minX + AdaptiveBottomPanelMetrics.compactPadding
+        let end = display.maxX - AdaptiveBottomPanelMetrics.displayPadding
+        return start..<max(start, end)
+    }
 
     /// A full-height vertical division changes the control width independently of the deck's height.
     func controlWidthForVerticalDivision(in bounds: CGRect, divisionFrames: [CGRect]) -> CGFloat? {

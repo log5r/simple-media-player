@@ -19,7 +19,7 @@ final class DuoLayoutUITests: XCTestCase {
         XCTAssertTrue(playback.waitForExistence(timeout: 5))
         waitForValue("\"playing\":true", in: playback)
         let original = try metrics(playback)
-        for identifier in ["playButton", "pauseButton", "stopButton", "nextTrackButton", "volumeUpButton"] {
+        for identifier in ["playButton", "pauseButton", "stopButton", "nextTrackButton", "phoneMute"] {
             assertTouchTarget(app.buttons[identifier], in: app)
         }
         attachDiagnostics(in: app, name: "Duo open landscape playing")
