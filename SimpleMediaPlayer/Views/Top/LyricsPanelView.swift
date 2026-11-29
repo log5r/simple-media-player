@@ -20,7 +20,7 @@ struct LyricsPanelView: View {
     #if os(macOS)
     @Environment(\.openWindow) var openWindow
     #endif
-    @State private var parsed = ParsedLyrics(lines: [], hasTimeTags: false)
+    @State private var loadedLyrics = LoadedLyrics()
     @State private var selectedContent = PanelContent.lyrics
     #if !os(macOS)
     @State var isArtworkPreviewPresented = false
@@ -33,6 +33,7 @@ struct LyricsPanelView: View {
     @State var informationLoadRequestID = UUID()
 
     var body: some View {
+        let lyricsSource = LyricsSource(itemID: item?.id, raw: item?.lyricsRaw)
         VStack(alignment: .leading, spacing: 0) {
             if page == nil {
                 Picker("Panel Content", selection: selectedContentBinding) {
@@ -64,7 +65,9 @@ struct LyricsPanelView: View {
             }
         }
         .background(.background)
-        .onChange(of: item?.lyricsRaw, initial: true) { _, raw in parsed = LyricsParser.parse(raw) }
+        .onChange(of: lyricsSource, initial: true) { _, source in
+            loadedLyrics = LoadedLyrics(itemID: source.itemID, parsed: LyricsParser.parse(source.raw))
+        }
         .onChange(of: browsingState?.infoItem?.id) { oldID, newID in
             if newID == nil, oldID == item?.id { Task { await reloadInformation() } }
         }
@@ -104,6 +107,7 @@ struct LyricsPanelView: View {
     }
 
     private var lyricsContent: some View {
+        let parsed = loadedLyrics.parsed
         let activeIndex = activeLyricIndex
         return VStack(spacing: 0) {
             ScrollViewReader { proxy in
@@ -127,7 +131,6 @@ struct LyricsPanelView: View {
                                     .accessibilityAddTraits(activeIndex == index ? .isSelected : [])
                             }
                         }
-                        .id(item?.id)
                         .padding(14)
                     }
                 }
@@ -137,12 +140,9 @@ struct LyricsPanelView: View {
                         proxy.scrollTo(index, anchor: .center)
                     }
                 }
-                .onChange(of: item?.id) { _, newID in
-                    if let newID {
-                        proxy.scrollTo(newID, anchor: .top)
-                    }
-                }
             }
+            // Start each track at the top and run the initial active-line scroll after its lyrics load.
+            .id(loadedLyrics.itemID)
 
             if showsEditBar {
                 Divider()
@@ -152,12 +152,13 @@ struct LyricsPanelView: View {
     }
 
     private var activeLyricIndex: Int? {
-        guard parsed.hasTimeTags, let playbackTime = playbackPlayer?.currentTime else { return nil }
-        return parsed.activeLineIndex(at: playbackTime)
+        guard loadedLyrics.itemID == item?.id, loadedLyrics.parsed.hasTimeTags,
+              let playbackTime = playbackPlayer?.currentTime else { return nil }
+        return loadedLyrics.parsed.activeLineIndex(at: playbackTime)
     }
 
     private var lyricsButtonTitle: LocalizedStringKey {
-        parsed.lines.isEmpty ? "Add Lyrics…" : "Edit Lyrics…"
+        loadedLyrics.parsed.lines.isEmpty ? "Add Lyrics…" : "Edit Lyrics…"
     }
 
     #if !os(macOS)
@@ -241,6 +242,16 @@ struct LyricsPanelView: View {
         }
     }
 
+}
+
+private struct LyricsSource: Equatable {
+    let itemID: UUID?
+    let raw: String?
+}
+
+private struct LoadedLyrics {
+    var itemID: UUID?
+    var parsed = ParsedLyrics(lines: [], hasTimeTags: false)
 }
 
 private extension LyricsPanelView {
