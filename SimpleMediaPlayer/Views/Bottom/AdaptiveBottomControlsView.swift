@@ -12,18 +12,17 @@ struct AdaptiveBottomControlsView: View {
     let requestSaveCopy: (MediaItem) -> Void
     var showsMeters = true
     var showsOutputControls = false
-    /// The Duo player uses the phone deck's volume row, Mute | slot | AirPlay, and its callers' 16 pt column.
+    /// Use Mute, the volume slot, and AirPlay on the same row.
     var usesDeckVolumeRow = false
+    var compactPadding = AdaptiveBottomPanelMetrics.compactPadding
 
-    /// `AdaptiveBottomPanelMetrics.compactControlsHeight` includes this padding on both sides.
-    private let compactPadding: CGFloat = 8
     private var usesInlineControls: Bool { width >= AdaptiveBottomPanelMetrics.inlineControlWidth }
     private var combinesAdjustmentAndTransport: Bool { width >= AdaptiveBottomPanelMetrics.combinedButtonsWidth }
 
     var body: some View {
         Group {
             if layout == .ledHalf {
-                compactControls.padding(usesDeckVolumeRow ? 0 : compactPadding)
+                compactControls.padding(compactPadding)
             } else if usesInlineControls {
                 inlineControls.padding(14)
             } else {
@@ -34,14 +33,12 @@ struct AdaptiveBottomControlsView: View {
     }
 
     private var height: CGFloat {
-        guard usesDeckVolumeRow else {
-            return AdaptiveBottomPanelMetrics.controlHeight(
-                width: width, layout: layout, showsMeters: showsMeters, showsOutputControls: showsOutputControls
-            )
-        }
-        // Mute and AirPlay share the volume row, and the caller supplies the outer padding.
-        return AdaptiveBottomPanelMetrics.controlHeight(width: width, layout: layout, showsMeters: showsMeters)
-            - 2 * compactPadding
+        let baseHeight = AdaptiveBottomPanelMetrics.controlHeight(
+            width: width, layout: layout, showsMeters: showsMeters,
+            showsOutputControls: showsOutputControls && !usesDeckVolumeRow
+        )
+        let paddingChange = compactPadding - AdaptiveBottomPanelMetrics.compactPadding
+        return layout == .ledHalf ? baseHeight + 2 * paddingChange : baseHeight
     }
 
     private var compactControls: some View {

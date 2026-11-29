@@ -78,7 +78,7 @@ struct DuoLandscapePlayerView: View {
                 AdaptiveBottomControlsView(
                     player: player, selectedItem: selectedItem, queue: queue, palette: palette,
                     width: contentWidth, layout: .ledHalf, playItem: playItem, requestSaveCopy: requestSaveCopy,
-                    showsOutputControls: true, usesDeckVolumeRow: true
+                    usesDeckVolumeRow: true, compactPadding: 0
                 )
                 DuoNavigationButtons(
                     isVideoMode: player.isVideoMode, showLibrary: showLibrary, showEqualizer: showEqualizer,

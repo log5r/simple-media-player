@@ -75,13 +75,13 @@ struct MainView: View {
             let compact = usesCompactLayout(width: proxy.size.width)
             #if os(iOS)
             let hasDisplayDivision = DeckReservedRegions.hasDisplayDivision(in: proxy)
+            let activeDivisions = DeckReservedRegions.activeDivisionFrames(in: proxy)
+            let postureSize = keyboardIndependentSize == .zero ? proxy.size : keyboardIndependentSize
             let portraitPlayer = DuoPortraitPlayerLayout.isPreferred(
-                size: keyboardIndependentSize == .zero ? proxy.size : keyboardIndependentSize, compact: compact,
-                hasDisplayDivision: hasDisplayDivision
+                size: postureSize, compact: compact, hasDisplayDivision: hasDisplayDivision
             )
             let portraitFoldBottom = portraitPlayer ? DuoPortraitPlayerLayout.foldBottom(
-                in: CGRect(origin: .zero, size: proxy.size),
-                divisionFrames: DeckReservedRegions.activeDivisionFrames(in: proxy)
+                in: CGRect(origin: .zero, size: proxy.size), divisionFrames: activeDivisions
             ) : nil
             #else
             let portraitPlayer = false
@@ -97,6 +97,8 @@ struct MainView: View {
                 .environment(\.usesPhoneLayout, compact)
                 #if os(iOS)
                 .environment(\.usesDividedDisplay, !compact && hasDisplayDivision)
+                .environment(\.usesDuoOpenLandscapePanel, !compact && hasDisplayDivision
+                    && postureSize.width > postureSize.height && activeDivisions.isEmpty)
                 .onChange(of: portraitPlayer) { _, _ in showsPortraitLibrary = false }
                 #endif
                 #if DEBUG && os(iOS)
@@ -206,7 +208,6 @@ struct MainView: View {
         L10n.string("Export to Finder")
         #endif
     }
-
 }
 
 extension MainView {
@@ -217,8 +218,6 @@ extension MainView {
                 // Keep the floating vertical toolbar in front of the playback panel.
                 .zIndex(1)
                 #endif
-
-            SeekBarView(player: player)
             BottomPanelView(
                 player: player,
                 selectedItem: selectedItem,

@@ -115,7 +115,7 @@ struct DuoPortraitPlayerView: View {
                     player: player, selectedItem: selectedItem, queue: queue, palette: palette,
                     width: width - 2 * IPhoneDeckLayout.gutter,
                     layout: .ledHalf, playItem: playItem, requestSaveCopy: requestSaveCopy, showsMeters: false,
-                    showsOutputControls: true, usesDeckVolumeRow: true
+                    usesDeckVolumeRow: true, compactPadding: 0
                 )
                 DuoNavigationButtons(
                     isVideoMode: player.isVideoMode, showLibrary: showLibrary, showEqualizer: showEqualizer,

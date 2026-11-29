@@ -23,8 +23,18 @@ final class DuoPlayerDesignUITests: XCTestCase {
         XCTAssertEqual(led.minX, controls.maxX, accuracy: 2)
         XCTAssertEqual(led.minY, controls.minY, accuracy: 2)
         XCTAssertEqual(led.height, controls.height, accuracy: 2)
-        assertPlaybackTargets(in: app, containedIn: controls)
-        assertVolumeRowFillsControls(in: app, controls: controls, inset: 8)
+        assertPlaybackTargets(in: app, containedIn: controls, deckVolumeRow: true)
+        assertDeckVolumeRow(in: app, row: element("volumeControl", in: app).frame)
+        assertTouchTarget(element("volumeLevel", in: app), in: app, containedIn: controls)
+        XCTAssertEqual(element("phoneRoutePicker", in: app).frame.maxX, controls.maxX - 8, accuracy: 2)
+        let plate = try regionFrame("expandedLEDPlate", in: app)
+        let elapsed = app.staticTexts["seekElapsedTime"]
+        let remaining = app.staticTexts["seekRemainingTime"]
+        XCTAssertTrue(elapsed.exists)
+        XCTAssertTrue(remaining.exists)
+        XCTAssertEqual(elapsed.frame.minX, controls.minX + 8, accuracy: 2)
+        XCTAssertEqual(remaining.frame.maxX, plate.maxX, accuracy: 2)
+        XCTAssertTrue(app.sliders["Playback Position"].isHittable)
         attach(app, name: "Duo Open landscape LED right half")
     }
 
@@ -153,22 +163,6 @@ extension DuoPlayerDesignUITests {
         )
         wait(for: [playing], timeout: 10)
         return app
-    }
-
-    @MainActor private func assertVolumeRowFillsControls(in app: XCUIApplication, controls: CGRect, inset: CGFloat) {
-        let volume = element("volumeControl", in: app)
-        let mute = app.buttons["phoneMute"]
-        let route = element("phoneRoutePicker", in: app)
-        let slider = element("volumeLevel", in: app)
-        XCTAssertTrue(volume.exists)
-        assertTouchTarget(route, in: app, containedIn: controls)
-        XCTAssertEqual(volume.frame.minX, controls.minX + inset, accuracy: 2)
-        XCTAssertEqual(volume.frame.maxX + 8, mute.frame.minX, accuracy: 2)
-        XCTAssertEqual(mute.frame.maxX + 8, route.frame.minX, accuracy: 2)
-        XCTAssertEqual(route.frame.maxX, controls.maxX - inset, accuracy: 2)
-        XCTAssertGreaterThanOrEqual(slider.frame.width + 0.001, 44)
-        XCTAssertEqual(slider.frame.minX, app.buttons["volumeDownButton"].frame.maxX + 6, accuracy: 2)
-        XCTAssertEqual(slider.frame.maxX, app.buttons["volumeUpButton"].frame.minX - 6, accuracy: 2)
     }
 
     @MainActor func assertTouchTarget(

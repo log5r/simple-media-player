@@ -31,6 +31,18 @@ struct AdaptiveBottomPanelTests {
         #expect(placement.controls.width == width)
     }
 
+    @Test(arguments: [CGFloat(500), CGFloat(867)])
+    func openLandscapeSeekAlignsWithControlsAndLEDPlate(width: CGFloat) {
+        let height = AdaptiveBottomPanelMetrics.height(width: width, layout: .ledHalf)
+        let bounds = CGRect(x: 17, y: 44, width: width, height: height)
+        let reserved = CGRect(x: 17, y: 44, width: 10, height: height)
+        let placement = AdaptiveBottomPanelPlacement.make(
+            in: bounds, avoiding: [reserved], side: .right, layout: .ledHalf
+        )
+
+        #expect(placement.seekRange == 35..<(bounds.maxX - 7))
+    }
+
     @Test func equalHalvesRequireEnoughSpaceForBothTouchControlRegions() {
         let minimumWidth = AdaptiveBottomPanelMetrics.minimumSplitWidth
         #expect(minimumWidth == 664)

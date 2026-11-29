@@ -9,6 +9,7 @@ struct AdaptiveBottomPanelView: View {
     let requestSaveCopy: (MediaItem) -> Void
     let layout: BottomPanelLayout
     let availableWidth: CGFloat?
+    let usesDuoOpenLandscapePanel: Bool
 
     @AppStorage(AppSettingsKey.ledPanelSide) private var sideRaw = AppSettingsDefault.ledPanelSide
     @AppStorage(AppSettingsKey.ledPanelCorner) private var cornerRaw = AppSettingsDefault.ledPanelCorner
@@ -16,15 +17,21 @@ struct AdaptiveBottomPanelView: View {
     @Environment(\.usesDividedDisplay) private var usesDividedDisplay
     @State private var measuredWidth: CGFloat = 0
     @State private var dividedControlWidth: CGFloat?
+    @State private var measuredSeekHeight: CGFloat = 0
 
     private var panelSide: LEDPanelSide { LEDPanelSide(rawValue: sideRaw) ?? .right }
     private var panelCorner: LEDPanelCorner { LEDPanelCorner(rawValue: cornerRaw) ?? .adaptive }
     private var palette: BottomPanelPalette { BottomPanelPalette(colorScheme: colorScheme) }
     private var width: CGFloat { max(1, availableWidth ?? measuredWidth) }
+    private var seekHeight: CGFloat {
+        usesDuoOpenLandscapePanel ? max(BottomPanelMetrics.controlHeight, measuredSeekHeight) : 0
+    }
+    private var showsSeparateOutputControls: Bool { usesDividedDisplay && !usesDuoOpenLandscapePanel }
 
     var body: some View {
         GeometryReader { proxy in
-            let bounds = CGRect(origin: .zero, size: proxy.size)
+            let bounds = CGRect(x: 0, y: seekHeight, width: proxy.size.width,
+                                height: max(0, proxy.size.height - seekHeight))
             let displaySide: LEDPanelSide = DeckReservedRegions.hasDisplayDivision(in: proxy) ? .right : panelSide
             let placement = AdaptiveBottomPanelPlacement.make(
                 in: bounds, avoiding: DeckReservedRegions.activeFrames(in: proxy),
@@ -34,6 +41,7 @@ struct AdaptiveBottomPanelView: View {
                 in: bounds, divisionFrames: DeckReservedRegions.activeDivisionFrames(in: proxy)
             )
             ZStack(alignment: .topLeading) {
+                if usesDuoOpenLandscapePanel { seekBar(in: placement.seekRange) }
                 display(in: placement.display, side: displaySide)
                     .frame(width: placement.display.width, height: placement.display.height)
                     .clipped()
@@ -65,9 +73,16 @@ struct AdaptiveBottomPanelView: View {
         }
         .frame(height: AdaptiveBottomPanelMetrics.height(width: width, layout: layout,
                                                        dividedControlWidth: dividedControlWidth,
-                                                       showsOutputControls: usesDividedDisplay))
+                                                       showsOutputControls: showsSeparateOutputControls) + seekHeight)
         .background(palette.panelBackground)
         .overlay(alignment: .top) { Rectangle().fill(palette.panelTopStroke).frame(height: 1) }
+    }
+
+    private func seekBar(in range: Range<CGFloat>) -> some View {
+        SeekBarView(player: player, drawsOnPanel: true)
+            .frame(width: range.upperBound - range.lowerBound)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measuredSeekHeight = $0 }
+            .offset(x: range.lowerBound)
     }
 
     private func display(in region: CGRect, side: LEDPanelSide) -> some View {
@@ -82,7 +97,10 @@ struct AdaptiveBottomPanelView: View {
                 layout: displayHeight < 100 ? .phoneStrip : .standard
             )
         }
-        .padding(7)
+        #if DEBUG
+        .modifier(DuoPanelRegionDiagnostics(regionID: "expandedLEDPlate"))
+        #endif
+        .padding(AdaptiveBottomPanelMetrics.displayPadding)
     }
 
     private func controls(in region: CGRect) -> some View {
@@ -91,7 +109,7 @@ struct AdaptiveBottomPanelView: View {
                 player: player, selectedItem: selectedItem, queue: queue, palette: palette,
                 width: max(AdaptiveBottomPanelMetrics.minimumControlWidth, region.width),
                 layout: layout, playItem: playItem, requestSaveCopy: requestSaveCopy,
-                showsOutputControls: usesDividedDisplay
+                showsOutputControls: showsSeparateOutputControls, usesDeckVolumeRow: usesDuoOpenLandscapePanel
             )
         }
         .scrollIndicators(.hidden)

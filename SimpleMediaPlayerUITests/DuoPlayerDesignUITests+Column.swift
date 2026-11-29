@@ -4,7 +4,7 @@ import XCTest
 
 /// The Duo player's rows follow the phone deck: one 16 pt column, 44 pt rows, and Mute | slot | AirPlay.
 extension DuoPlayerDesignUITests {
-    /// The Duo player's volume row is the phone deck's Mute | slot | AirPlay; the bottom panel keeps − and +.
+    /// The deck-style volume row replaces the step buttons in the matching Duo layouts.
     @MainActor func assertPlaybackTargets(
         in app: XCUIApplication, containedIn frame: CGRect, deckVolumeRow: Bool = false
     ) {

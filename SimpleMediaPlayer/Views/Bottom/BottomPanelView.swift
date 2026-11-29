@@ -36,9 +36,23 @@ struct BottomPanelView: View {
     let requestSaveCopy: (MediaItem) -> Void
     var availableWidth: CGFloat?
     @AppStorage(AppSettingsKey.bottomPanelLayout) private var layoutRaw = AppSettingsDefault.bottomPanelLayout
+    #if os(iOS)
     @Environment(\.usesDividedDisplay) private var usesDividedDisplay
+    @Environment(\.usesDuoOpenLandscapePanel) private var usesDuoOpenLandscapePanel
+    #endif
 
     var body: some View {
+        VStack(spacing: 0) {
+            #if os(iOS)
+            if !usesDuoOpenLandscapePanel { SeekBarView(player: player) }
+            #else
+            SeekBarView(player: player)
+            #endif
+            panel
+        }
+    }
+
+    @ViewBuilder private var panel: some View {
         #if os(iOS)
         AdaptiveBottomPanelView(
             player: player,
@@ -47,7 +61,8 @@ struct BottomPanelView: View {
             playItem: playItem,
             requestSaveCopy: requestSaveCopy,
             layout: usesDividedDisplay ? .ledHalf : BottomPanelLayout(rawValue: layoutRaw) ?? .ledHalf,
-            availableWidth: availableWidth
+            availableWidth: availableWidth,
+            usesDuoOpenLandscapePanel: usesDuoOpenLandscapePanel
         )
         #else
         switch BottomPanelLayout(rawValue: layoutRaw) ?? .ledHalf {
