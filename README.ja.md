@@ -47,9 +47,9 @@ xcodebuild -project SimpleMediaPlayer.xcodeproj -scheme SimpleMediaPlayer test
 ビルド成果物は、リポジトリ内のGit管理対象外ディレクトリ `.build/` に保存されます。次のオプションも指定でき、組み合わせて使えます。
 
 ```sh
-./start.sh rebuild       # クリーン・再ビルド後にRelease版を起動
+./start.sh rebuild       # Release版をクリーンビルドし、~/Applications にインストールして起動
 ./start.sh debug         # Debug版をビルドして起動
-./start.sh rebuild debug # クリーン・再ビルド後にDebug版を起動
+./start.sh rebuild debug # Debug版をクリーンビルドし、同じ場所にインストールして起動
 ```
 
 アプリバンドル内の実行ファイルは、次の場所にあります。

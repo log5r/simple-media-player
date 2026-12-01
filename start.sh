@@ -14,7 +14,7 @@ should_build=false
 
 usage() {
   print -u2 "Usage: ${SCRIPT_NAME} [rebuild] [debug]"
-  print -u2 "  rebuild  Clean and rebuild before launching"
+  print -u2 "  rebuild  Clean, rebuild, install in ~/Applications, and launch the installed app"
   print -u2 "  debug    Build and launch the Debug configuration"
 }
 
@@ -64,4 +64,10 @@ if [[ "${should_build}" == true ]]; then
     "${build_actions[@]}"
 fi
 
-open "${APP_PATH}"
+if [[ "${should_rebuild}" == true ]]; then
+  install_dir="${HOME}/Applications"
+  "${SCRIPT_DIR}/install.sh" --app "${APP_PATH}" --destination "${install_dir}"
+  open "${install_dir}/${APP_PATH:t}"
+else
+  open "${APP_PATH}"
+fi

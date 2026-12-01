@@ -55,9 +55,9 @@ gitignored `.build/` directory. The following options are also available and
 can be combined:
 
 ```sh
-./start.sh rebuild       # Clean, rebuild, and launch Release
+./start.sh rebuild       # Clean, rebuild, install in ~/Applications, and launch Release
 ./start.sh debug         # Build and launch Debug
-./start.sh rebuild debug # Clean, rebuild, and launch Debug
+./start.sh rebuild debug # Clean, rebuild, install in the same location, and launch Debug
 ```
 
 The app bundle contains the executable at:
