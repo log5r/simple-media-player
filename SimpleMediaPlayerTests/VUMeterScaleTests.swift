@@ -27,6 +27,23 @@ struct VUMeterScaleTests {
         #expect(VUMeterScale.angleDegrees(for: 1) == 47)
     }
 
+    @Test func indicatedVURoundTripsEveryIntegerOnTheScale() {
+        for value in -20...3 {
+            let rms = (Float(value) + VUMeterScale.referenceLevelDBFS + 60) / 60
+            let position = VUMeterScale.needlePosition(normalizedRMS: rms)
+            #expect(VUMeterScale.indicatedVU(at: position) == value)
+        }
+    }
+
+    @Test func indicatedVUClampsEndpointsAndRoundsAcrossZero() {
+        #expect(VUMeterScale.indicatedVU(at: -0.1) == -20)
+        #expect(VUMeterScale.indicatedVU(at: 0.74) == -1)
+        #expect(VUMeterScale.indicatedVU(at: 0.75) == 0)
+        #expect(VUMeterScale.indicatedVU(at: 0.81) == 0)
+        #expect(VUMeterScale.indicatedVU(at: 0.83) == 1)
+        #expect(VUMeterScale.indicatedVU(at: 1.1) == 3)
+    }
+
     @Test func ballisticsSettlesWithinOneSecond() {
         var ballistics = VUMeterScale.Ballistics()
         for _ in 0..<60 {

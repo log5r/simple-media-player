@@ -22,8 +22,25 @@ nonisolated enum VUMeterScale {
         return 1
     }
 
+    static func indicatedVU(at position: Float) -> Int {
+        guard position > 0 else { return Int(minimumVU) }
+        for index in 1..<ticks.count {
+            let lower = ticks[index - 1]
+            let upper = ticks[index]
+            if position <= upper.t {
+                let fraction = (position - lower.t) / (upper.t - lower.t)
+                return Int((lower.vu + fraction * (upper.vu - lower.vu)).rounded())
+            }
+        }
+        return Int(maximumVU)
+    }
+
     static func angleDegrees(for position: Float) -> Float {
         -47 + 94 * position
+    }
+
+    static func label(for value: Int) -> String {
+        value > 0 ? "+\(value)" : String(value)
     }
 
     nonisolated struct Ballistics {
