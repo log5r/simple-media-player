@@ -2699,6 +2699,16 @@
         }
       }
     },
+    "Left level meter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左のレベルメーター"
+          }
+        }
+      }
+    },
     "Level meter" : {
       "localizations" : {
         "ja" : {
@@ -4048,6 +4058,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "右"
+          }
+        }
+      }
+    },
+    "Right level meter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右のレベルメーター"
           }
         }
       }

@@ -3,7 +3,7 @@ import SwiftUI
 /// アナログ VU メーター 1 基。筐体の開口に面一で埋め込まれたガラスの奥に
 /// 文字盤があり、その手前で針が振れる構造を Canvas で描く。
 /// 静的レイヤー(開口・側壁・文字盤・照明・目盛・影・ガラス)と、
-/// 毎フレーム描き直す針レイヤーを別ビューに分け、針以外は再描画しない。
+/// 針とその指示値を描くレイヤーを別ビューに分ける。
 struct VUMeterView: View {
     enum Channel {
         case left
@@ -39,9 +39,7 @@ struct VUMeterView: View {
                 VUMeterGlassLayer(palette: palette, geometry: geometry)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.string("Level meter"))
-        .accessibilityValue(Text(verbatim: channel.label))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -109,6 +107,7 @@ private struct VUMeterFaceLayer: View {
             drawFace(in: &faceContext, face: face)
             drawScale(in: &faceContext)
             drawWellShadow(in: &faceContext, face: face)
+            VUMeterReadout.drawWindow(in: &faceContext)
         }
     }
 
@@ -228,7 +227,7 @@ private struct VUMeterFaceLayer: View {
             scale.stroke(mark, with: .color(color), lineWidth: 1.4)
 
             if geometry.showsLabels {
-                let label = Text(verbatim: tickLabel(tick.vu))
+                let label = Text(verbatim: VUMeterScale.label(for: Int(tick.vu.rounded())))
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(color)
                 scale.draw(
@@ -256,7 +255,7 @@ private struct VUMeterFaceLayer: View {
             .font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.ink)
         scale.draw(
             scale.resolve(channel),
-            at: CGPoint(x: channelLabel == "L" ? 18 : width - 18, y: height - 11), anchor: .center
+            at: CGPoint(x: width - 18, y: height - 11), anchor: .center
         )
     }
 
@@ -338,11 +337,6 @@ private struct VUMeterFaceLayer: View {
         )
         return path
     }
-
-    private func tickLabel(_ volumeUnits: Float) -> String {
-        let value = Int(volumeUnits.rounded())
-        return value > 0 ? "+\(value)" : "\(value)"
-    }
 }
 
 // MARK: - Needle (per frame)
@@ -363,18 +357,17 @@ private struct VUMeterNeedleLayer: View {
         let responseMode = VisualizerResponseMode(rawValue: responseModeRaw) ?? .normal
 
         if reduceMotion {
-            Canvas(rendersAsynchronously: false) { context, _ in
-                draw(position: 0, in: &context)
-            }
+            indicators(at: 0)
         } else {
             TimelineView(.animation(
                 minimumInterval: 1.0 / responseMode.framesPerSecond,
                 paused: player.isPlaying == false && isSettling == false
             )) { timeline in
-                Canvas(rendersAsynchronously: false) { context, _ in
-                    let position = model.advance(to: timeline.date, frame: player.audioFrame, channel: channel)
-                    draw(position: CGFloat(position), in: &context)
-                }
+                indicators(at: model.position)
+                    // Sample audio on the meter's clock so incoming frames don't invalidate the view.
+                    .onChange(of: timeline.date, initial: true) {
+                        model.advance(to: timeline.date, frame: player.audioFrame, channel: channel)
+                    }
             }
             .modifier(VisualizationConsumer(player: player))
             .task(id: player.isPlaying) {
@@ -387,18 +380,29 @@ private struct VUMeterNeedleLayer: View {
                     try await Task.sleep(for: .seconds(VUMeterScale.settlingDuration))
                     try Task.checkCancellation()
                     guard player.isPlaying == false else { return }
-                    model.reset()
+                    model = NeedleModel()
                     isSettling = false
                 } catch {}
             }
         }
     }
 
-    private func draw(position: CGFloat, in context: inout GraphicsContext) {
-        geometry.apply(to: &context)
-        context.clip(to: Path(roundedRect: geometry.faceRect, cornerRadius: 1.5))
+    private func indicators(at position: Float) -> some View {
+        let value = VUMeterScale.indicatedVU(at: position)
+        return Canvas(rendersAsynchronously: false) { context, _ in
+            geometry.apply(to: &context)
+            context.clip(to: Path(roundedRect: geometry.faceRect, cornerRadius: 1.5))
+            VUMeterReadout.draw(value: value, in: &context)
+            drawNeedle(position: position, in: &context)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(channel == .left ? Text("Left level meter") : Text("Right level meter"))
+        .accessibilityValue(Text(verbatim: "\(VUMeterScale.label(for: value)) VU"))
+        .accessibilityAddTraits(.updatesFrequently)
+    }
 
-        let angle = CGFloat(VUMeterScale.angleDegrees(for: Float(position)))
+    private func drawNeedle(position: Float, in context: inout GraphicsContext) {
+        let angle = CGFloat(VUMeterScale.angleDegrees(for: position))
         let pivot = VUMeterGeometry.pivot
         let tip = VUMeterGeometry.arcRadius + 4
         var needle = Path()
@@ -422,28 +426,24 @@ private struct VUMeterNeedleLayer: View {
         context.fill(rotated, with: .color(palette.needle))
     }
 
-    /// 針のバリスティクス状態。描画クロージャ内から更新するため参照型にする
-    @MainActor
-    private final class NeedleModel {
+    private struct NeedleModel {
         private var ballistics = VUMeterScale.Ballistics()
         private var lastDate: Date?
+
+        var position: Float {
+            min(1, max(0, ballistics.position))
+        }
 
         var isMoving: Bool {
             abs(ballistics.position) > 0.001 || abs(ballistics.velocity) > 0.001
         }
 
-        func reset() {
-            ballistics = VUMeterScale.Ballistics()
-            lastDate = nil
-        }
-
-        func advance(to date: Date, frame: AudioFrameData, channel: VUMeterView.Channel) -> Float {
+        mutating func advance(to date: Date, frame: AudioFrameData, channel: VUMeterView.Channel) {
             let rms = channel == .left ? frame.rmsL : frame.rmsR
             let target = frame.isPlaying ? VUMeterScale.needlePosition(normalizedRMS: rms) : 0
             let elapsedTime = Float(lastDate.map { date.timeIntervalSince($0) } ?? 1.0 / 30)
             lastDate = date
             ballistics.step(toward: target, dt: elapsedTime)
-            return min(1, max(0, ballistics.position))
         }
     }
 }
