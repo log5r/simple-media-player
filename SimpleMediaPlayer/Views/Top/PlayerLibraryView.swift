@@ -65,7 +65,6 @@ struct MainView: View {
     @State var musicResultMessage: String?
     @Environment(\.openURL) var openURL
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-    @State private var keyboardIndependentSize = CGSize.zero
     #endif
     @State var browsingState = LibraryBrowsingState()
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -74,12 +73,9 @@ struct MainView: View {
         GeometryReader { proxy in
             let compact = usesCompactLayout(width: proxy.size.width)
             #if os(iOS)
-            let hasDisplayDivision = DeckReservedRegions.hasDisplayDivision(in: proxy)
+            let division = DeckReservedRegions.displayDivision(in: proxy)
             let activeDivisions = DeckReservedRegions.activeDivisionFrames(in: proxy)
-            let postureSize = keyboardIndependentSize == .zero ? proxy.size : keyboardIndependentSize
-            let portraitPlayer = DuoPortraitPlayerLayout.isPreferred(
-                size: postureSize, compact: compact, hasDisplayDivision: hasDisplayDivision
-            )
+            let portraitPlayer = DuoPortraitPlayerLayout.isPreferred(division: division, compact: compact)
             let portraitFoldBottom = portraitPlayer ? DuoPortraitPlayerLayout.foldBottom(
                 in: CGRect(origin: .zero, size: proxy.size), divisionFrames: activeDivisions
             ) : nil
@@ -96,10 +92,10 @@ struct MainView: View {
             )
                 .environment(\.usesPhoneLayout, compact)
                 #if os(iOS)
-                .environment(\.usesDividedDisplay, !compact && hasDisplayDivision)
+                .environment(\.usesDividedDisplay, !compact && division != nil)
                 .environment(\.libraryBottomInset, proxy.safeAreaInsets.bottom)
-                .environment(\.usesDuoOpenLandscapePanel, !compact && hasDisplayDivision
-                    && postureSize.width > postureSize.height && activeDivisions.isEmpty)
+                .environment(\.usesDuoOpenLandscapePanel, !compact && division != nil
+                    && !portraitPlayer && activeDivisions.isEmpty)
                 .onChange(of: portraitPlayer) { _, _ in showsPortraitLibrary = false }
                 #endif
                 #if DEBUG && os(iOS)
@@ -113,16 +109,6 @@ struct MainView: View {
         #if os(iOS)
         .focusedSceneValue(\.allowsDirectPlaybackCommands, true)
         .focusedSceneValue(\.deckEqualizerCommand, deckEqualizerCommandContext.command)
-        .background {
-            // Measure posture independently; the foreground still avoids the keyboard.
-            GeometryReader { _ in
-                Color.clear
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { keyboardIndependentSize = $0 }
-            }
-            .ignoresSafeArea(.keyboard)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
         #endif
         .onChange(of: items.map(\.id)) { _, ids in
             browsingState.retainItems(ids: Set(ids))

@@ -42,8 +42,8 @@ struct IPhoneDeckView: View {
             GeometryReader { proxy in
                 VStack(spacing: 0) {
                     if page == .display {
-                        if usesExpandedDisplay(in: proxy) {
-                            expandedDisplay(size: proxy.size).padding(.bottom, 12)
+                        if let division = expandedDisplayDivision(in: proxy) {
+                            expandedDisplay(division: division).padding(.bottom, 12)
                         } else {
                             IPhoneDeckArrangementView { height, compactDisplay in
                                 display(height: height, compactDisplay: compactDisplay)
@@ -110,15 +110,15 @@ struct IPhoneDeckView: View {
         }
     }
 
-    private func usesExpandedDisplay(in proxy: GeometryProxy) -> Bool {
+    private func expandedDisplayDivision(in proxy: GeometryProxy) -> CGRect? {
         #if DEBUG
-        if PhoneLayoutUITestFixture.layoutOverride == true { return false }
+        if PhoneLayoutUITestFixture.layoutOverride == true { return nil }
         #endif
-        return horizontalSizeClass == .regular && DeckReservedRegions.hasDisplayDivision(in: proxy)
+        return horizontalSizeClass == .regular ? DeckReservedRegions.displayDivision(in: proxy) : nil
     }
 
-    @ViewBuilder private func expandedDisplay(size: CGSize) -> some View {
-        if size.height > size.width {
+    @ViewBuilder private func expandedDisplay(division: CGRect) -> some View {
+        if DuoPortraitPlayerLayout.isPreferred(division: division, compact: false) {
             DuoPortraitPlayerView(
                 player: player, selectedItem: player.currentItem, queue: player.queue,
                 playItem: { player.play(item: $0, in: player.queue) }, requestSaveCopy: requestSaveCopy,

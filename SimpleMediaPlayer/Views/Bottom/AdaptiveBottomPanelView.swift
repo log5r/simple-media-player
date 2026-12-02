@@ -33,7 +33,7 @@ struct AdaptiveBottomPanelView: View {
         GeometryReader { proxy in
             let bounds = CGRect(x: 0, y: seekHeight, width: proxy.size.width,
                                 height: max(0, proxy.size.height - seekHeight))
-            let displaySide: LEDPanelSide = DeckReservedRegions.hasDisplayDivision(in: proxy) ? .right : panelSide
+            let displaySide: LEDPanelSide = DeckReservedRegions.displayDivision(in: proxy) != nil ? .right : panelSide
             let reservedFrames = DeckReservedRegions.activeFrames(in: proxy)
             let placement = AdaptiveBottomPanelPlacement.make(
                 in: bounds, avoiding: reservedFrames, side: displaySide, layout: layout

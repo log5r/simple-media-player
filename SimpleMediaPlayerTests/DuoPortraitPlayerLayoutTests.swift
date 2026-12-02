@@ -6,12 +6,12 @@ import Testing
 @MainActor
 struct DuoPortraitPlayerLayoutTests {
     @Test func portraitPlayerRequiresAnExpandedDivisibleDisplay() {
-        let portrait = CGSize(width: 669, height: 835)
-        #expect(DuoPortraitPlayerLayout.isPreferred(size: portrait, compact: false, hasDisplayDivision: true))
-        #expect(!DuoPortraitPlayerLayout.isPreferred(size: portrait, compact: true, hasDisplayDivision: true))
-        #expect(!DuoPortraitPlayerLayout.isPreferred(size: portrait, compact: false, hasDisplayDivision: false))
-        #expect(!DuoPortraitPlayerLayout.isPreferred(size: CGSize(width: 835, height: 669),
-                                                    compact: false, hasDisplayDivision: true))
+        let across = CGRect(x: 0, y: 373.5, width: 669, height: 40)
+        let down = CGRect(x: 455.5, y: 0, width: 40, height: 669)
+        #expect(DuoPortraitPlayerLayout.isPreferred(division: across, compact: false))
+        #expect(!DuoPortraitPlayerLayout.isPreferred(division: down, compact: false))
+        #expect(!DuoPortraitPlayerLayout.isPreferred(division: across, compact: true))
+        #expect(!DuoPortraitPlayerLayout.isPreferred(division: nil, compact: false))
     }
 
     /// The division frame matches the partially folded portrait Duo, including its 20 pt margins.
