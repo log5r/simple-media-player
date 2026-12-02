@@ -32,8 +32,8 @@ descriptions separately. Language-independent catalog entries use
 
 The build runs SwiftLint automatically. Before your first build, open the project
 in Xcode, let it resolve packages, and choose **Trust & Enable** for the plugin.
-This also applies when building with `start.sh` or `install.sh`. See the
-[SwiftLint guide](docs/swiftlint.md) for lint commands and configuration.
+This also applies when building with `start.sh`, `install.sh`, or `install-ios.sh`.
+See the [SwiftLint guide](docs/swiftlint.md) for lint commands and configuration.
 
 ```sh
 xcodebuild -project SimpleMediaPlayer.xcodeproj -scheme SimpleMediaPlayer build
@@ -91,6 +91,19 @@ Just before installation, the script force-quits any running copies with the
 same bundle ID. You can then open the app from `~/Applications`.
 Use `--destination DIR` to choose another folder. Run `./install.sh --help`
 to list all options.
+
+## Install on an iPhone
+
+Set up [code signing](#code-signing) and install `xcsift`. Enable Developer Mode on the
+iPhone, connect it over USB or Wi-Fi, and wait for it to become available in Xcode.
+
+```sh
+./install-ios.sh
+```
+
+The script builds and signs the Release app for iPhone, then installs it. If
+multiple iPhones are available, use `./install-ios.sh --device UDID` with a UDID
+from the list. Open the installed app from the iPhone Home Screen.
 
 ## Music Library on iPhone and iPad
 

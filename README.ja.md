@@ -27,7 +27,7 @@ LEDパネルの表記（`EQ`、`KEY`、`SPEED`、`VOLUME`、`ON`／`OFF`）、`B
 
 ## ビルドとテスト
 
-ビルド時にSwiftLintが自動実行されます。Xcode、`start.sh`、`install.sh` のいずれを使う場合も、初回ビルドの前にXcodeでプロジェクトを開いてパッケージを解決し、プラグインの **Trust & Enable** を選択してください。
+ビルド時にSwiftLintが自動実行されます。Xcode、`start.sh`、`install.sh`、`install-ios.sh` のいずれを使う場合も、初回ビルドの前にXcodeでプロジェクトを開いてパッケージを解決し、プラグインの **Trust & Enable** を選択してください。
 lintの実行方法や設定は[SwiftLintガイド](docs/swiftlint.ja.md)を参照してください。
 
 ```sh
@@ -77,6 +77,16 @@ iPhone・iPad向けのビルドは署名が必要で、Xcode、Finder、Apple Co
 
 インストール直前に、スクリプトは同じバンドルIDで起動中のアプリをすべて強制終了します。インストール後は `~/Applications` から手動で起動してください。
 インストール先は `--destination DIR` で変更できます。すべてのオプションは `./install.sh --help` で確認できます。
+
+## iPhone実機にインストールする
+
+[コード署名](#コード署名)を設定し、`xcsift` をインストールしてください。開発者モードを有効にしたiPhoneをUSBまたはWi-Fiで接続し、Xcodeで利用できる状態にしてから実行します。
+
+```sh
+./install-ios.sh
+```
+
+スクリプトはiPhone向けのRelease版を署名付きでビルドし、インストールします。利用可能なiPhoneが複数台ある場合は、表示されたUDIDを `./install-ios.sh --device UDID` に指定してください。インストール後はiPhoneのホーム画面から起動できます。
 
 ## iPhone・iPadでのMusicライブラリ
 
