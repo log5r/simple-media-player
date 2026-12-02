@@ -11,7 +11,7 @@ final class DuoLayoutUITests: XCTestCase {
     }
 
     @MainActor func testExpandedPlaybackControlsAndRotationPreservePlayback() throws {
-        let app = try launchExpanded()
+        let app = try launchExpanded(extraArguments: ["--ui-testing-audible-layout"])
         let track = fixtureTrack(in: app)
         XCTAssertTrue(track.waitForExistence(timeout: 10))
         track.tap()
@@ -24,26 +24,41 @@ final class DuoLayoutUITests: XCTestCase {
         }
         attachDiagnostics(in: app, name: "Duo open landscape playing")
 
-        rotateDuo(to: .portrait, in: app)
-        let current = try metrics(playback)
-        XCTAssertEqual(current["itemID"] as? String, original["itemID"] as? String)
-        XCTAssertEqual(current["queueIDs"] as? [String], original["queueIDs"] as? [String])
-        XCTAssertEqual(try number("generation", in: current), try number("generation", in: original))
-        XCTAssertEqual(current["playing"] as? Bool, true)
-        XCTAssertGreaterThan(try number("time", in: current), try number("time", in: original))
-        attachDiagnostics(in: app, name: "Duo open portrait playing")
+        var previousTime = try number("time", in: original)
+        for orientation: UIDeviceOrientation in [.portrait, .landscapeLeft, .portrait, .landscapeLeft] {
+            rotateDuo(to: orientation, in: app)
+            assertElapsedTimeAdvances(in: app)
+            let current = try metrics(playback)
+            XCTAssertEqual(current["itemID"] as? String, original["itemID"] as? String)
+            XCTAssertEqual(current["queueIDs"] as? [String], original["queueIDs"] as? [String])
+            XCTAssertEqual(try number("generation", in: current), try number("generation", in: original))
+            XCTAssertEqual(current["playing"] as? Bool, true)
+            XCTAssertGreaterThan(try number("rmsL", in: current), 0)
+            XCTAssertGreaterThan(try number("rmsR", in: current), 0)
+            let currentTime = try number("time", in: current)
+            XCTAssertGreaterThan(currentTime, previousTime)
+            previousTime = currentTime
+        }
 
-        rotateDuo(to: .landscapeLeft, in: app)
+        rotateDuo(to: .portrait, in: app)
+        try assertPlaybackSurvivesBackgrounding(in: app, playback: playback)
         let pause = app.buttons["pauseButton"]
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        XCTAssertTrue(pause.isHittable)
         pause.tap()
         waitForValue("\"paused\":true", in: playback)
         let paused = try metrics(playback)
-        rotateDuo(to: .portrait, in: app)
+        rotateDuo(to: .landscapeLeft, in: app)
         XCTAssertEqual(try metrics(playback)["itemID"] as? String, paused["itemID"] as? String)
         XCTAssertEqual(try metrics(playback)["paused"] as? Bool, true)
         XCTAssertEqual(try number("generation", in: metrics(playback)), try number("generation", in: paused))
-        rotateDuo(to: .landscapeLeft, in: app)
+
+        let play = app.buttons["playButton"]
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        XCTAssertTrue(play.isHittable)
+        play.tap()
+        waitForValue("\"playing\":true", in: playback)
+        assertElapsedTimeAdvances(in: app)
     }
 
     @MainActor func testExpandedSettingsExposePanelAndColumnPreferences() throws {
@@ -120,7 +135,7 @@ final class DuoLayoutUITests: XCTestCase {
         cancel.tap()
     }
 
-    @MainActor private func launchExpanded() throws -> XCUIApplication {
+    @MainActor private func launchExpanded(extraArguments: [String] = []) throws -> XCUIApplication {
         setDuoOrientation(.landscapeLeft)
         let app = XCUIApplication()
         app.launchArguments = [
@@ -129,7 +144,7 @@ final class DuoLayoutUITests: XCTestCase {
             "-mediaListColumnOrder", "index,title,artist,album,duration",
             "-mediaListVisibleColumns", "index,title,artist,album,duration",
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-volumeNormalizationEnabled", "NO"
-        ]
+        ] + extraArguments
         app.launch()
         let diagnostics = duoDiagnostic("duoLayoutMetrics", in: app)
         XCTAssertTrue(diagnostics.waitForExistence(timeout: 10))
@@ -180,6 +195,34 @@ final class DuoLayoutUITests: XCTestCase {
             predicate: NSPredicate(format: "value CONTAINS %@", value), object: element
         )
         wait(for: [expectation], timeout: 10)
+    }
+
+    @MainActor private func assertElapsedTimeAdvances(in app: XCUIApplication) {
+        let elapsed = app.staticTexts["seekElapsedTime"].firstMatch
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 5))
+        let label = elapsed.label
+        XCTAssertFalse(label.isEmpty)
+        let advances = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND label != '' AND label != %@", label),
+            object: elapsed
+        )
+        wait(for: [advances], timeout: 5)
+    }
+
+    @MainActor private func assertPlaybackSurvivesBackgrounding(in app: XCUIApplication, playback: XCUIElement) throws {
+        let beforeBackgrounding = try metrics(playback)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.springboard").wait(
+            for: .runningForeground, timeout: 10
+        ))
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+        waitForValue("\"playing\":true", in: playback)
+        assertElapsedTimeAdvances(in: app)
+        let afterActivation = try metrics(playback)
+        XCTAssertEqual(afterActivation["itemID"] as? String, beforeBackgrounding["itemID"] as? String)
+        XCTAssertEqual(try number("generation", in: afterActivation), try number("generation", in: beforeBackgrounding))
+        XCTAssertGreaterThan(try number("time", in: afterActivation), try number("time", in: beforeBackgrounding))
     }
 
     @MainActor private func assertTouchTarget(_ element: XCUIElement, in app: XCUIApplication) {

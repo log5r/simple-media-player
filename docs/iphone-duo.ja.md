@@ -8,7 +8,7 @@ Xcode 27.1以降のiOS SDKでビルドします。iOS 27.1の予約領域とArra
 
 機種名、`UIDevice`のidiom、物理ピクセル数から表示を判定しません。シーンのhorizontal size classがcompactならiPhoneのタブとデッキ、regularなら広い画面用のライブラリを使います。size classを取得できない場合だけ、現在のViewの幅600ptを境界にします。
 
-展開したDuoでは、`reservedRegions(kind: .division, options: [.includeInactive])`から画面の分割領域も取得できます。rootでこの機能の有無を確認し、`usesDividedDisplay`で共有するため、ヒンジ領域がinactiveなOpenでもDuo用の表示を選べます。横向きではNavigationSplitViewと下部パネル、縦向きでは後述の再生画面を使います。iPadは広い画面用のライブラリ、macOSはネイティブ操作と既存のデッキ寸法を使います。
+展開したDuoでは、`reservedRegions(kind: .division, options: [.includeInactive])`から画面の分割領域も取得できます。rootでこの機能の有無を確認し、`usesDividedDisplay`で共有するため、ヒンジ領域がinactiveなOpenでもDuo用の表示を選べます。分割領域が縦に延びるときは横向きのNavigationSplitViewと下部パネル、横に延びるときは縦向きの再生画面を表示します。画面を回すとその時点の分割領域から表示が決まり、検索キーボードで一覧が低くなっても向きの判定は変わりません。iPadは広い画面用のライブラリ、macOSはネイティブ操作と既存のデッキ寸法を使います。
 
 広いiOS画面のサイドバーは180〜240pt、基準200ptです。一覧と詳細を含む領域の高さが300pt以上あり、幅から240ptの詳細を引いても一覧に480pt以上残るとき、詳細を一覧の横に置きます。一覧が480ptより狭いと、Artist以降の列が詳細の下に隠れるためです。DuoのOpen縦向き（幅669pt）など領域が狭い場合や、アクセシビリティ用の文字サイズでは、Detailsボタンからシートで表示します。EQも一覧の高さが430pt未満になる場合はシートに移します。これらの数値は部品の配置に必要な幅と高さであり、Duoの画面解像度ではありません。
 

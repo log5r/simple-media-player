@@ -5,8 +5,10 @@ enum DuoPortraitPlayerLayout {
     /// Below this height, the Library's navigation bar, rows, and Close button do not fit under the fold.
     static let minimumFoldedLibraryHeight: CGFloat = 280
 
-    static func isPreferred(size: CGSize, compact: Bool, hasDisplayDivision: Bool) -> Bool {
-        !compact && hasDisplayDivision && size.height > size.width
+    static func isPreferred(division: CGRect?, compact: Bool) -> Bool {
+        // The division turns with the display, even when inactive. A keyboard only resizes the content.
+        guard !compact, let division else { return false }
+        return division.width > division.height
     }
 
     /// The lower edge of an active fold that divides the view into upper and lower parts.

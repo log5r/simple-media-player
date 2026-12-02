@@ -15,11 +15,12 @@ enum DeckReservedRegions {
         return []
     }
 
-    static func hasDisplayDivision(in proxy: GeometryProxy) -> Bool {
+    static func displayDivision(in proxy: GeometryProxy) -> CGRect? {
         if #available(iOS 27.1, *) {
-            return proxy.reservedRegions(kind: .division, options: [.includeInactive]).isEmpty == false
+            return proxy.reservedRegions(kind: .division, options: [.includeInactive], layoutDirectionBehavior: .fixed)
+                .first?.frame
         }
-        return false
+        return nil
     }
 
     /// `ReservedRegion.frame` already includes `margins`, so the frame is returned without expansion.
