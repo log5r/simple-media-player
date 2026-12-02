@@ -62,6 +62,11 @@ extension PlayerViewModel {
         spectrumFrameRateCounter.reset()
     }
 
+    func resetVisualizationInput() {
+        audioFrame.hasSignal = (false, false)
+        analyzer.setPlaybackActive(isPlaying, currentTime: currentTime)
+    }
+
     func updateVisualizerIdle() {
         let idle = isPlaying == false && audioFrame.isSilent
         if isVisualizerIdle != idle { isVisualizerIdle = idle }

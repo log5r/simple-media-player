@@ -46,6 +46,38 @@ struct SpectrumAnalyzerIdleTests {
         #expect(frames.isEmpty)
     }
 
+    @Test func inputSignalTracksEachChannelBeforeRMSClampingAndRelease() async throws {
+        let analyzer = SpectrumAnalyzer()
+        var frame: AudioFrameData?
+        analyzer.onFrame = { frame = $0 }
+        analyzer.setResponseMode(.slow)
+        analyzer.setPlaybackActive(true, currentTime: 0)
+        let buffer = try toneBuffer()
+        let channels = try #require(buffer.floatChannelData)
+        let sampleCount = Int(buffer.frameLength)
+
+        func analyzeFrame(at time: TimeInterval) async throws -> AudioFrameData {
+            // Each input uses its own slot so the tap's real-time throttle cannot drop a test frame.
+            TestSpectrumAudioTap(analyzer).submit(AVReadOnlyAudioPCMBuffer(copying: buffer), currentTime: time)
+            try await waitUntil { frame?.currentTime == time }
+            return try #require(frame)
+        }
+
+        channels[1].update(repeating: 0.0001, count: sampleCount)
+        let tone = try await analyzeFrame(at: 1)
+        #expect(tone.hasSignal.left && tone.hasSignal.right)
+        #expect(tone.rmsR == 0)
+
+        channels[0].update(repeating: 0, count: sampleCount)
+        let rightOnly = try await analyzeFrame(at: 2)
+        #expect(rightOnly.hasSignal.left == false && rightOnly.hasSignal.right)
+        #expect(rightOnly.rmsL > 0)
+
+        channels[1].update(repeating: 0, count: sampleCount)
+        let silence = try await analyzeFrame(at: 3)
+        #expect(silence.isPlaying && !silence.hasSignal.left && !silence.hasSignal.right)
+    }
+
     @Test(arguments: VisualizerResponseMode.allCases)
     func stoppingDecaysToExactSilenceThenStopsPublishing(mode: VisualizerResponseMode) async throws {
         let analyzer = SpectrumAnalyzer()

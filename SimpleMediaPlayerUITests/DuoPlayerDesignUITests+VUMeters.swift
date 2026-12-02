@@ -13,21 +13,22 @@ extension DuoPlayerDesignUITests {
             XCTAssertEqual(meter.label, label)
             return meter
         }
-        func checkReadouts(among expected: [String]) {
+        func checkReadouts(_ predicate: NSPredicate) {
             let readouts = meters.map { meter in
-                XCTNSPredicateExpectation(predicate: NSPredicate(format: "value IN %@", expected), object: meter)
+                XCTNSPredicateExpectation(predicate: predicate, object: meter)
             }
             wait(for: readouts, timeout: 8)
         }
         // The 0.1-amplitude sine at 75% player volume is −25.5 dBFS RMS, on the −7/−8 VU rounding boundary.
-        let tone = ["-8 VU", "-7 VU"]
-        checkReadouts(among: tone)
+        let tone = NSPredicate(format: "value IN %@", ["-8 VU", "-7 VU"])
+        let blank = NSPredicate(format: "value == nil OR value == %@", "")
+        checkReadouts(tone)
         app.buttons["pauseButton"].tap()
-        checkReadouts(among: ["-20 VU"])
+        checkReadouts(blank)
         app.buttons["playButton"].tap()
-        checkReadouts(among: tone)
+        checkReadouts(tone)
         app.buttons["stopButton"].tap()
-        checkReadouts(among: ["-20 VU"])
+        checkReadouts(blank)
     }
 }
 #endif
