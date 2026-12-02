@@ -97,6 +97,7 @@ struct MainView: View {
                 .environment(\.usesPhoneLayout, compact)
                 #if os(iOS)
                 .environment(\.usesDividedDisplay, !compact && hasDisplayDivision)
+                .environment(\.libraryBottomInset, proxy.safeAreaInsets.bottom)
                 .environment(\.usesDuoOpenLandscapePanel, !compact && hasDisplayDivision
                     && postureSize.width > postureSize.height && activeDivisions.isEmpty)
                 .onChange(of: portraitPlayer) { _, _ in showsPortraitLibrary = false }

@@ -12,14 +12,18 @@ enum AdaptiveBottomPanelMetrics {
     static let displayPadding: CGFloat = 7
     static let compactControlsHeight: CGFloat = 112
     static let compactMeterHeight: CGFloat = 96
+    static let indicatorRowHeight: CGFloat = 22
     static let compactSpacing: CGFloat = 8
+
+    static var indicatorSectionHeight: CGFloat { indicatorRowHeight + compactSpacing }
 
     static func controlHeight(
         width: CGFloat, layout: BottomPanelLayout, showsMeters: Bool = true, showsOutputControls: Bool = false
     ) -> CGFloat {
         if layout == .classic { return width >= inlineControlWidth ? 164 : 128 }
         let outputHeight: CGFloat = showsOutputControls && width < combinedButtonsWidth ? 44 + compactSpacing : 0
-        return compactControlsHeight + (showsMeters ? compactMeterHeight + compactSpacing : 0) + outputHeight
+        let meterSectionHeight = compactMeterHeight + compactSpacing + indicatorSectionHeight
+        return compactControlsHeight + (showsMeters ? meterSectionHeight : 0) + outputHeight
     }
 
     static func height(

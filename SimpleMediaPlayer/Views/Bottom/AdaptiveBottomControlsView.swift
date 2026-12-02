@@ -62,7 +62,10 @@ struct AdaptiveBottomControlsView: View {
             }
             .frame(maxWidth: .infinity)
             if showsOutputControls && !combinesAdjustmentAndTransport && !usesDeckVolumeRow { outputControls }
-            if showsMeters { meters }
+            if showsMeters {
+                meters
+                IndicatorColumnView(player: player, palette: palette, usesHorizontalLayout: true)
+            }
         }
     }
 
@@ -128,7 +131,6 @@ struct AdaptiveBottomControlsView: View {
 
     private var meters: some View {
         HStack(spacing: AdaptiveBottomPanelMetrics.compactSpacing) {
-            IndicatorColumnView(player: player, palette: palette, usesCompactLayout: true)
             VUMeterView(player: player, channel: .left)
             VUMeterView(player: player, channel: .right)
         }
