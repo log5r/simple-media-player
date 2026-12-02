@@ -2,6 +2,7 @@ import SwiftUI
 
 enum VUMeterReadout {
     private static let window = CGRect(x: 7.5, y: 76.5, width: 36, height: 14)
+    private static let trailingEdge = CGPoint(x: window.maxX - 4, y: window.midY)
     private static let amber = LEDColorValue.resolved("#FFB350").color
     private static let font = Font.custom(TimeDisplayStyle.sevenSegment.fontName, fixedSize: 10.5)
 
@@ -23,15 +24,12 @@ enum VUMeterReadout {
                 endPoint: CGPoint(x: well.minX + well.width * 0.2, y: well.maxY)
             )
         )
+        let ghost = Text(verbatim: "88").font(font).foregroundStyle(amber.opacity(0.065))
+        context.draw(ghost, at: trailingEdge, anchor: .trailing)
     }
 
     static func draw(value: Int, in context: inout GraphicsContext) {
-        let magnitude = String(value.magnitude)
-        let trailingEdge = CGPoint(x: window.maxX - 4, y: window.midY)
-        let ghost = Text(verbatim: String(repeating: "8", count: magnitude.count))
-            .font(font).foregroundStyle(amber.opacity(0.065))
-        context.draw(ghost, at: trailingEdge, anchor: .trailing)
-        let digits = Text(verbatim: magnitude).font(font).foregroundStyle(amber)
+        let digits = Text(verbatim: String(value.magnitude)).font(font).foregroundStyle(amber)
         context.draw(digits, at: trailingEdge, anchor: .trailing)
 
         // 同梱の7セグフォントには「+」がないため、両方の符号を同じ太さで描く。
