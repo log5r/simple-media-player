@@ -6,7 +6,7 @@ import SwiftUI
 struct IndicatorColumnView: View {
     let player: PlayerViewModel
     let palette: BottomPanelPalette
-    var usesCompactLayout = false
+    var usesHorizontalLayout = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -15,14 +15,15 @@ struct IndicatorColumnView: View {
     }
 
     var body: some View {
-        VStack(spacing: 7) {
+        let layout = usesHorizontalLayout ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 7))
+        layout {
             IndicatorRow(
                 legend: "EQ",
                 value: player.equalizer.isEnabled ? "ON" : "OFF",
                 isOn: player.equalizer.isEnabled,
                 palette: palette,
                 reduceMotion: reduceMotion,
-                usesCompactLayout: usesCompactLayout
+                usesCompactLayout: usesHorizontalLayout
             )
             .accessibilityLabel("Equalizer")
             .accessibilityValue(player.equalizer.isEnabled ? L10n.string("On") : L10n.string("Off"))
@@ -34,7 +35,7 @@ struct IndicatorColumnView: View {
                 isOn: pitchSpeedAvailable && player.pitchSemitones != 0,
                 palette: palette,
                 reduceMotion: reduceMotion,
-                usesCompactLayout: usesCompactLayout
+                usesCompactLayout: usesHorizontalLayout
             )
             .accessibilityLabel("Key")
             .accessibilityValue(L10n.format("%d semitones", pitchSpeedAvailable ? player.pitchSemitones : 0))
@@ -46,15 +47,15 @@ struct IndicatorColumnView: View {
                 isOn: pitchSpeedAvailable && abs(player.playbackRate - 1) > 0.001,
                 palette: palette,
                 reduceMotion: reduceMotion,
-                usesCompactLayout: usesCompactLayout
+                usesCompactLayout: usesHorizontalLayout
             )
             .accessibilityLabel("Speed")
             .accessibilityValue(PitchSpeedTextFormatter.rate(pitchSpeedAvailable ? player.playbackRate : 1))
             .accessibilityIdentifier("indicatorSpeed")
         }
-        .padding(.leading, usesCompactLayout ? 6 : 10)
-        .padding(.trailing, usesCompactLayout ? 4 : 6)
-        .frame(width: usesCompactLayout ? 132 : 168, height: 96)
+        .padding(.leading, usesHorizontalLayout ? 0 : 10)
+        .padding(.trailing, usesHorizontalLayout ? 0 : 6)
+        .frame(width: usesHorizontalLayout ? nil : 168, height: usesHorizontalLayout ? nil : 96)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("indicatorColumn")
     }
@@ -69,7 +70,7 @@ private struct IndicatorRow: View {
     let usesCompactLayout: Bool
 
     var body: some View {
-        HStack(spacing: usesCompactLayout ? 6 : 8) {
+        HStack(spacing: usesCompactLayout ? 3 : 8) {
             ledDot
                 .frame(width: usesCompactLayout ? 8 : 12)
 
@@ -84,7 +85,7 @@ private struct IndicatorRow: View {
             glassWindow
                 .frame(width: usesCompactLayout ? 48 : 60, height: 20)
         }
-        .frame(height: 22)
+        .frame(height: AdaptiveBottomPanelMetrics.indicatorRowHeight)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isOn)
         .accessibilityElement(children: .combine)
     }

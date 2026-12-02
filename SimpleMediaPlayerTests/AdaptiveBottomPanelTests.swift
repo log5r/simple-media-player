@@ -26,7 +26,7 @@ struct AdaptiveBottomPanelTests {
         let placement = AdaptiveBottomPanelPlacement.make(in: bounds, avoiding: [], side: .left, layout: .ledHalf)
 
         #expect(placement.display.height == 153)
-        #expect(placement.controls.height == 216)
+        #expect(placement.controls.height == 246)
         #expect(placement.display.maxY == placement.controls.minY)
         #expect(placement.controls.width == width)
 
@@ -69,26 +69,26 @@ struct AdaptiveBottomPanelTests {
     @Test func equalHalvesRequireEnoughSpaceForBothTouchControlRegions() {
         let minimumWidth = AdaptiveBottomPanelMetrics.minimumSplitWidth
         #expect(minimumWidth == 664)
-        #expect(AdaptiveBottomPanelMetrics.height(width: minimumWidth - 1, layout: .ledHalf) == 369)
-        #expect(AdaptiveBottomPanelMetrics.height(width: minimumWidth, layout: .ledHalf) == 216)
-        #expect(AdaptiveBottomPanelMetrics.height(width: 1_400, layout: .ledHalf) == 216)
+        #expect(AdaptiveBottomPanelMetrics.height(width: minimumWidth - 1, layout: .ledHalf) == 399)
+        #expect(AdaptiveBottomPanelMetrics.height(width: minimumWidth, layout: .ledHalf) == 246)
+        #expect(AdaptiveBottomPanelMetrics.height(width: 1_400, layout: .ledHalf) == 246)
     }
 
     @Test func compactButtonRowsKeepTouchTargetsWhenMetersMoveElsewhere() {
         #expect(AdaptiveBottomPanelMetrics.controlHeight(width: 332, layout: .ledHalf, showsMeters: false) == 112)
         #expect(AdaptiveBottomPanelMetrics.controlHeight(width: 667, layout: .ledHalf, showsMeters: false) == 112)
-        #expect(AdaptiveBottomPanelMetrics.controlHeight(width: 433.5, layout: .ledHalf) == 216)
+        #expect(AdaptiveBottomPanelMetrics.controlHeight(width: 433.5, layout: .ledHalf) == 246)
     }
 
     @Test func outputControlsGainATouchRowWhenTheVolumeRowIsTooNarrow() {
         #expect(AdaptiveBottomPanelMetrics.controlHeight(width: 381, layout: .ledHalf,
-                                                        showsOutputControls: true) == 268)
+                                                        showsOutputControls: true) == 298)
         #expect(AdaptiveBottomPanelMetrics.controlHeight(width: 382, layout: .ledHalf,
-                                                        showsOutputControls: true) == 216)
+                                                        showsOutputControls: true) == 246)
         #expect(AdaptiveBottomPanelMetrics.controlHeight(width: 381, layout: .ledHalf,
                                                         showsMeters: false, showsOutputControls: true) == 164)
         #expect(AdaptiveBottomPanelMetrics.height(width: 764, layout: .ledHalf,
-                                                 showsOutputControls: true) == 216)
+                                                 showsOutputControls: true) == 246)
     }
 
     @Test(arguments: [CGFloat(500), CGFloat(900)])
@@ -140,9 +140,9 @@ struct AdaptiveBottomPanelTests {
             #expect(placement.display.width == 455.5)
             #expect(placement.controls.maxX == division.minX)
             #expect(placement.display.minX == division.maxX)
-            #expect(AdaptiveBottomPanelMetrics.height(width: 951, layout: .ledHalf, dividedControlWidth: width) == 216)
+            #expect(AdaptiveBottomPanelMetrics.height(width: 951, layout: .ledHalf, dividedControlWidth: width) == 246)
         }
-        #expect(AdaptiveBottomPanelMetrics.height(width: 951, layout: .ledHalf, dividedControlWidth: nil) == 216)
+        #expect(AdaptiveBottomPanelMetrics.height(width: 951, layout: .ledHalf, dividedControlWidth: nil) == 246)
     }
 
     @Test func horizontalDivisionDoesNotDriveAHeightFeedbackLoop() {

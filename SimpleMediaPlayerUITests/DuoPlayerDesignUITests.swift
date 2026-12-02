@@ -26,7 +26,15 @@ final class DuoPlayerDesignUITests: XCTestCase {
         XCTAssertEqual(led.maxX, safeTrailingEdge + trailing, accuracy: 2)
         XCTAssertEqual(led.minX, controls.maxX, accuracy: 2)
         XCTAssertEqual(led.minY, controls.minY, accuracy: 2)
-        XCTAssertEqual(led.maxY, controls.maxY + bottom, accuracy: 2)
+        XCTAssertEqual(led.maxY, controls.maxY + max(0, bottom - 30), accuracy: 2)
+        let lamps = ["indicatorEQ", "indicatorKey", "indicatorSpeed"].map { element($0, in: app).frame }
+        for lamp in lamps {
+            XCTAssertTrue(controls.contains(lamp))
+            XCTAssertEqual(lamp.midY, lamps[0].midY, accuracy: 1)
+            XCTAssertLessThan(controls.maxY - lamp.maxY, 12)
+        }
+        XCTAssertLessThan(lamps[0].maxX, lamps[1].minX)
+        XCTAssertLessThan(lamps[1].maxX, lamps[2].minX)
         assertPlaybackTargets(in: app, containedIn: controls, deckVolumeRow: true)
         assertDeckVolumeRow(in: app, row: element("volumeControl", in: app).frame)
         assertTouchTarget(element("volumeLevel", in: app), in: app, containedIn: controls)

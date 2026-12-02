@@ -4,6 +4,7 @@ extension EnvironmentValues {
     @Entry var usesPhoneLayout = false
     @Entry var usesDividedDisplay = false
     #if os(iOS)
+    @Entry var libraryBottomInset: CGFloat = 0
     @Entry var usesDuoOpenLandscapePanel = false
     @Entry var usesTouchControls = true
     #else

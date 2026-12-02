@@ -15,6 +15,7 @@ struct AdaptiveBottomPanelView: View {
     @AppStorage(AppSettingsKey.ledPanelCorner) private var cornerRaw = AppSettingsDefault.ledPanelCorner
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.usesDividedDisplay) private var usesDividedDisplay
+    @Environment(\.libraryBottomInset) private var bottomInset
     @State private var measuredWidth: CGFloat = 0
     @State private var dividedControlWidth: CGFloat?
     @State private var measuredSeekHeight: CGFloat = 0
@@ -71,6 +72,9 @@ struct AdaptiveBottomPanelView: View {
         .frame(height: AdaptiveBottomPanelMetrics.height(width: width, layout: layout,
                                                        dividedControlWidth: dividedControlWidth,
                                                        showsOutputControls: showsSeparateOutputControls) + seekHeight)
+        // On the open Duo the read-only lamps can occupy the strip below the controls.
+        .padding(.bottom, usesDuoOpenLandscapePanel && layout == .ledHalf
+                 ? -min(bottomInset, AdaptiveBottomPanelMetrics.indicatorSectionHeight) : 0)
         .background(palette.panelBackground)
         .overlay(alignment: .top) { Rectangle().fill(palette.panelTopStroke).frame(height: 1) }
     }
