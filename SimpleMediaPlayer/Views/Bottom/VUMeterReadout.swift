@@ -27,22 +27,20 @@ enum VUMeterReadout {
 
     static func draw(value: Int, in context: inout GraphicsContext) {
         let magnitude = String(value.magnitude)
-        let signWidth: CGFloat = value == 0 ? 0 : 7.3
-        let center = CGPoint(x: window.midX + signWidth / 2, y: window.midY)
+        let trailingEdge = CGPoint(x: window.maxX - 4, y: window.midY)
         let ghost = Text(verbatim: String(repeating: "8", count: magnitude.count))
             .font(font).foregroundStyle(amber.opacity(0.065))
-        context.draw(ghost, at: center)
-        let digits = context.resolve(Text(verbatim: magnitude).font(font).foregroundStyle(amber))
-        context.draw(digits, at: center)
+        context.draw(ghost, at: trailingEdge, anchor: .trailing)
+        let digits = Text(verbatim: magnitude).font(font).foregroundStyle(amber)
+        context.draw(digits, at: trailingEdge, anchor: .trailing)
 
         // 同梱の7セグフォントには「+」がないため、両方の符号を同じ太さで描く。
         guard value != 0 else { return }
-        let digitWidth = digits.measure(in: window.size).width
-        let signX = window.midX - digitWidth / 2
-        let horizontal = CGRect(x: signX - 2.1, y: center.y - 0.6, width: 4.2, height: 1.2)
+        let signX = window.minX + 6.1
+        let horizontal = CGRect(x: signX - 2.1, y: window.midY - 0.6, width: 4.2, height: 1.2)
         context.fill(Path(horizontal), with: .color(amber))
         if value > 0 {
-            let vertical = CGRect(x: signX - 0.6, y: center.y - 2.1, width: 1.2, height: 4.2)
+            let vertical = CGRect(x: signX - 0.6, y: window.midY - 2.1, width: 1.2, height: 4.2)
             context.fill(Path(vertical), with: .color(amber))
         }
     }

@@ -14,7 +14,7 @@ final class PlayerViewModel {
             guard isPlaying != oldValue else { return }
             audioFrame.isPlaying = isPlaying
             updateVisualizerIdle()
-            analyzer.setPlaybackActive(isPlaying, currentTime: currentTime)
+            resetVisualizationInput()
             updateClock()
         }
     }
@@ -289,7 +289,7 @@ extension PlayerViewModel {
             audioEngine.stop(reset: true)
             currentTime = 0
             isPlaying = false
-            analyzer.setPlaybackActive(false, currentTime: 0)
+            resetVisualizationInput()
             resetSpectrumFrameRate()
         }
     }
@@ -378,7 +378,7 @@ extension PlayerViewModel {
             audioEngine.seek(to: target, autoPlay: isPlaying)
         }
         // Invalidate chunks scheduled for the position before this seek.
-        analyzer.setPlaybackActive(isPlaying, currentTime: target)
+        resetVisualizationInput()
     }
 
     private func closeVideoSession() {
@@ -394,7 +394,7 @@ extension PlayerViewModel {
         isPlaying = false
         isVideoMode = false
         showVideoArea = false
-        analyzer.setPlaybackActive(false, currentTime: 0)
+        resetVisualizationInput()
         resetSpectrumFrameRate()
     }
 }

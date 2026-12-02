@@ -11,6 +11,7 @@ nonisolated struct AudioFrameData: Sendable {
     var peakRmsR: Float
     var isPlaying: Bool
     var currentTime: TimeInterval
+    var hasSignal: (left: Bool, right: Bool) = (false, false)
 
     var isSilent: Bool {
         rmsL == 0 && rmsR == 0 && peakRmsL == 0 && peakRmsR == 0

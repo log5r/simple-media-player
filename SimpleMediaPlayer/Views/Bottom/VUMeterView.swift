@@ -357,13 +357,13 @@ private struct VUMeterNeedleLayer: View {
         let responseMode = VisualizerResponseMode(rawValue: responseModeRaw) ?? .normal
 
         if reduceMotion {
-            indicators(at: 0)
+            indicators(at: 0, showsReadout: false)
         } else {
             TimelineView(.animation(
                 minimumInterval: 1.0 / responseMode.framesPerSecond,
                 paused: player.isPlaying == false && isSettling == false
             )) { timeline in
-                indicators(at: model.position)
+                indicators(at: model.position, showsReadout: player.isPlaying && model.hasSignal)
                     // Sample audio on the meter's clock so incoming frames don't invalidate the view.
                     .onChange(of: timeline.date, initial: true) {
                         model.advance(to: timeline.date, frame: player.audioFrame, channel: channel)
@@ -371,11 +371,13 @@ private struct VUMeterNeedleLayer: View {
             }
             .modifier(VisualizationConsumer(player: player))
             .task(id: player.isPlaying) {
-                guard player.isPlaying == false, model.isMoving else {
+                guard player.isPlaying == false else {
                     isSettling = false
                     return
                 }
-                isSettling = true
+                model.hasSignal = false
+                isSettling = model.isMoving
+                guard isSettling else { return }
                 do {
                     try await Task.sleep(for: .seconds(VUMeterScale.settlingDuration))
                     try Task.checkCancellation()
@@ -387,17 +389,19 @@ private struct VUMeterNeedleLayer: View {
         }
     }
 
-    private func indicators(at position: Float) -> some View {
-        let value = VUMeterScale.indicatedVU(at: position)
+    private func indicators(at position: Float, showsReadout: Bool) -> some View {
+        let value = showsReadout ? VUMeterScale.indicatedVU(at: position) : nil
         return Canvas(rendersAsynchronously: false) { context, _ in
             geometry.apply(to: &context)
             context.clip(to: Path(roundedRect: geometry.faceRect, cornerRadius: 1.5))
-            VUMeterReadout.draw(value: value, in: &context)
+            if let value {
+                VUMeterReadout.draw(value: value, in: &context)
+            }
             drawNeedle(position: position, in: &context)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(channel == .left ? Text("Left level meter") : Text("Right level meter"))
-        .accessibilityValue(Text(verbatim: "\(VUMeterScale.label(for: value)) VU"))
+        .accessibilityValue(Text(verbatim: value.map { "\(VUMeterScale.label(for: $0)) VU" } ?? ""))
         .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -429,6 +433,7 @@ private struct VUMeterNeedleLayer: View {
     private struct NeedleModel {
         private var ballistics = VUMeterScale.Ballistics()
         private var lastDate: Date?
+        var hasSignal = false
 
         var position: Float {
             min(1, max(0, ballistics.position))
@@ -440,6 +445,7 @@ private struct VUMeterNeedleLayer: View {
 
         mutating func advance(to date: Date, frame: AudioFrameData, channel: VUMeterView.Channel) {
             let rms = channel == .left ? frame.rmsL : frame.rmsR
+            hasSignal = frame.isPlaying && (channel == .left ? frame.hasSignal.left : frame.hasSignal.right)
             let target = frame.isPlaying ? VUMeterScale.needlePosition(normalizedRMS: rms) : 0
             let elapsedTime = Float(lastDate.map { date.timeIntervalSince($0) } ?? 1.0 / 30)
             lastDate = date

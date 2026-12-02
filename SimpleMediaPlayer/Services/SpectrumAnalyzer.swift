@@ -15,6 +15,7 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
     private var peakAgesR = Array(repeating: 0, count: 16)
     private var rmsL: Float = 0
     private var rmsR: Float = 0
+    private var hasSignal: (left: Bool, right: Bool) = (false, false)
     private var peakRmsL: Float = 0
     private var peakRmsR: Float = 0
     private var rmsPeakAgeL = 0
@@ -97,8 +98,7 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
         appendChunkHistory(&historyR, chunkR, windowSize: windowSize)
         let newL = fft.bandLevels(for: historyL, sampleRate: sampleRate, bandCount: requestedBandCount)
         let newR = fft.bandLevels(for: historyR, sampleRate: sampleRate, bandCount: requestedBandCount)
-        let rms = (left: SpectrumFFT.normalizedDB(vDSP.rootMeanSquare(chunkL)),
-                   right: SpectrumFFT.normalizedDB(vDSP.rootMeanSquare(chunkR)))
+        let rms = (left: vDSP.rootMeanSquare(chunkL), right: vDSP.rootMeanSquare(chunkR))
         // FFT and RMS run without stateLock. Revalidate before applying their result.
         guard isCurrent(generation), isSourceCurrent?() != false else { return }
         chunkHistoryL = historyL
@@ -125,6 +125,7 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
         peakAgesR = peakAgesL
         rmsL = 0
         rmsR = 0
+        hasSignal = (false, false)
         peakRmsL = 0
         peakRmsR = 0
         rmsPeakAgeL = 0
@@ -190,7 +191,10 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
         }
     }
 
-    private func updateRMS(levels: (left: Float, right: Float), params: SpectrumSmoothing) {
+    private func updateRMS(levels input: (left: Float, right: Float), params: SpectrumSmoothing) {
+        // Silence is based on the input, independently of the meter floor and the RMS release.
+        hasSignal = (input.left > 0, input.right > 0)
+        let levels = (left: SpectrumFFT.normalizedDB(input.left), right: SpectrumFFT.normalizedDB(input.right))
         rmsL = levels.left > rmsL ? levels.left : max(levels.left, rmsL * params.rmsRelease)
         rmsR = levels.right > rmsR ? levels.right : max(levels.right, rmsR * params.rmsRelease)
         updateRMSPeak(params: params)
@@ -234,7 +238,8 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
             peakRmsL: peakRmsL,
             peakRmsR: peakRmsR,
             isPlaying: isPlaying,
-            currentTime: currentTime
+            currentTime: currentTime,
+            hasSignal: isPlaying ? hasSignal : (false, false)
         )
         Task { @MainActor in
             guard self.isCurrent(generation), isSourceCurrent?() != false else { return }
