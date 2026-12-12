@@ -40,12 +40,14 @@ nonisolated struct MusicLibraryMetadataSnapshot: Sendable {
     func lookup(url: URL, hints: MusicLibraryMatchHints) -> MusicLibraryMetadataLookupResult {
         if let track = tracksByPath[url.standardizedFileURL.path] { return .found(track.values) }
         guard let title = hints.sortTitle, title.isEmpty == false, hints.duration.isFinite else { return .notFound }
-        let track = tracksBySortTitle[title]?.first {
+        // A second match makes the recording ambiguous. Keep the file's tags regardless of Music's order.
+        var matches = (tracksBySortTitle[title] ?? []).lazy.filter {
             (hints.sortArtist?.isEmpty != false || $0.hints.sortArtist == hints.sortArtist)
                 && (hints.sortAlbum?.isEmpty != false || $0.hints.sortAlbum == hints.sortAlbum)
                 && $0.hints.duration.isFinite && abs($0.hints.duration - max(0, hints.duration)) < 1
-        }
-        return track.map { .found($0.values) } ?? .notFound
+        }.makeIterator()
+        guard let track = matches.next(), matches.next() == nil else { return .notFound }
+        return .found(track.values)
     }
 }
 
