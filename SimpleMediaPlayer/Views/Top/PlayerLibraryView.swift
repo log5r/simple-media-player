@@ -28,6 +28,7 @@ struct MainView: View {
         nonmutating set { browsingState.searchFilter = newValue }
     }
     @State var importErrorPresented = false
+    @State var deletionErrorMessage: String?
     @State var addToPlaylistTarget: Playlist?
     var selectedItemID: UUID? {
         get { browsingState.selectedItemID }

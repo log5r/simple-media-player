@@ -26,7 +26,9 @@ struct StaleBookmarkFileRemovalTests {
             resolveBookmark: { _, _ in oldLocation },
             removalJournal: fixture.journal
         )
-        await relaunched.resumePendingFileRemovals().value
+        fixture.context.delete(item)
+        try fixture.context.save()
+        await relaunched.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
         #expect(fixture.pendingRemovals().isEmpty)
@@ -50,7 +52,9 @@ struct StaleBookmarkFileRemovalTests {
             resolveBookmark: { _, _ in oldLocation },
             removalJournal: fixture.journal
         )
-        await relaunched.resumePendingFileRemovals().value
+        fixture.context.delete(item)
+        try fixture.context.save()
+        await relaunched.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
         #expect(fixture.journal.entries(forLibrary: relaunched.libraryID, mediaDirectory: fixture.mediaDirectory)
@@ -84,7 +88,9 @@ struct StaleBookmarkFileRemovalTests {
             resolveBookmark: { _, _ in oldLocation },
             removalJournal: fixture.journal
         )
-        await relaunched.resumePendingFileRemovals().value
+        fixture.context.delete(item)
+        try fixture.context.save()
+        await relaunched.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
         #expect(fixture.journal.entries(forLibrary: relaunched.libraryID, mediaDirectory: fixture.mediaDirectory)
@@ -124,7 +130,9 @@ struct StaleBookmarkFileRemovalTests {
             },
             removalJournal: fixture.journal
         )
-        await relaunched.resumePendingFileRemovals().value
+        fixture.context.delete(item)
+        try fixture.context.save()
+        await relaunched.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
         #expect(FileManager.default.fileExists(atPath: sameNamedFile.path))

@@ -331,7 +331,7 @@ final class MusicLibraryFixture {
         temporaryDirectory = directory.appendingPathComponent("tmp", isDirectory: true)
         try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
-        let schema = Schema([MediaItem.self, Playlist.self, PlaylistEntry.self])
+        let schema = LibrarySchema.make()
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = container.mainContext

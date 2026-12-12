@@ -47,7 +47,7 @@ struct LibraryImportBatchTests {
 
         // Remove the older item, so even the stale array still ends in the latest registration.
         let removed = try #require(items.first)
-        let cleanup = remove(removed, using: removal, fixture: fixture)
+        let cleanup = try remove(removed, using: removal, fixture: fixture)
         #expect(service.importBatch(for: items, in: context) == nil)
         #expect(service.importBatch(for: Array(items.dropFirst()), in: context) == nil)
         third.release()
@@ -64,12 +64,56 @@ struct LibraryImportBatchTests {
         await cleanup?.value
     }
 
+    @Test func failedDeletionDuringImportProtectsCheckpointedTrackWhenFinalSaveFails() async throws {
+        let fixture = try InspectionFixture(recorder: ImportOperationRecorder())
+        defer { fixture.remove() }
+        let second = ImportRegistrationHold()
+        defer { second.release() }
+        let context = fixture.context
+        context.autosaveEnabled = false
+        let service = LibraryService(
+            mediaDirectoryURL: fixture.mediaDirectory, removalJournal: fixture.journal,
+            saveContext: { context in
+                // Only the checkpoint preceding the deletion succeeds.
+                guard try fixture.savedItemCount() == 0 else { throw CocoaError(.fileWriteOutOfSpace) }
+                try context.save()
+            },
+            beforeImportRegistration: { url in
+                if url.lastPathComponent == "second.wav" { await second.hold(url) }
+            }
+        )
+        let sources = try [
+            fixture.makeAudio(named: "first.wav"),
+            fixture.makeAudio(named: "second.wav", amplitude: 0.2)
+        ]
+        let task = Task {
+            defer { second.taskEnded() }
+            return await service.importFiles(from: sources, into: context, existingItems: [])
+        }
+        try #require(await second.waitUntilHeld())
+        let first = try #require(fixture.items().first)
+        let name = first.fileName
+        let otherFiles = try fixture.managedFiles().filter { $0.lastPathComponent != name }
+        try #require(otherFiles.count == 1)
+        #expect(throws: CocoaError.self) { try service.delete(first, from: context) }
+        #expect(try fixture.savedItemCount() == 1)
+        second.release()
+        let result = await task.value
+        #expect(result.createdCount == 1)
+        #expect(result.errors.count == 1)
+        #expect(await waitUntilRemoved(otherFiles))
+        #expect(try fixture.managedFiles().map(\.lastPathComponent) == [name])
+        #expect(try fixture.items().map(\.fileName) == [name])
+        let reloaded = try ModelContext(fixture.container).fetch(FetchDescriptor<MediaItem>())
+        #expect(reloaded.map(\.fileName) == [name])
+    }
+
     private func remove(
         _ item: MediaItem, using method: Removal, fixture: InspectionFixture
-    ) -> Task<Void, Never>? {
+    ) throws -> Task<Void, Never>? {
         switch method {
         case .delete:
-            return fixture.service.delete(item, from: fixture.context)
+            return try fixture.service.delete(item, from: fixture.context)
         case .discardUnsaved:
             var summary = MediaImportSummary()
             fixture.service.discardUnsavedImports([item], from: fixture.context, summary: &summary)

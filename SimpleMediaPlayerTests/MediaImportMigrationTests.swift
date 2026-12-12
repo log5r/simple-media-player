@@ -15,7 +15,7 @@ struct MediaImportMigrationTests {
             try createLegacyStore(at: storeURL, itemID: itemID, playlistID: playlistID, entryID: entryID)
 
             let container = try autoreleasepool {
-                let schema = Schema([MediaItem.self, Playlist.self, PlaylistEntry.self])
+                let schema = LibrarySchema.make()
                 let configuration = ModelConfiguration(schema: schema, url: storeURL, cloudKitDatabase: .none)
                 return try ModelContainer(for: schema, configurations: [configuration])
             }

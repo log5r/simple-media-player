@@ -1,7 +1,7 @@
 import Foundation
 
-/// Records managed files whose library items are deleted before the files are removed in the background,
-/// so a removal interrupted by termination runs again at the next launch.
+/// Records discarded import copies and reads older versions' library deletion requests.
+/// New library deletions use PendingMediaFileRemoval in the library's own store.
 nonisolated final class PendingFileRemovalJournal: @unchecked Sendable {
     enum Location: Sendable, Equatable {
         /// A file in the media directory of the library with this ID. The name is resolved against the

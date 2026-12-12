@@ -31,7 +31,7 @@ struct MusicLibraryImportSkipTests {
         let track = fixture.makeTrack(id: 13, fileName: "song.wav", formatID: kAudioFormatLinearPCM)
         _ = await fixture.service.importMusicLibraryTracks([track], into: fixture.context, existingItems: [])
         let staleItems = try fixture.items()
-        await fixture.service.delete(try #require(staleItems.first), from: fixture.context)?.value
+        try await fixture.service.delete(#require(staleItems.first), from: fixture.context)?.value
 
         let result = try #require(await fixture.service.importMusicLibraryTracks(
             [track], into: fixture.context, existingItems: staleItems

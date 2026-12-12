@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import SimpleMediaPlayer
 
@@ -68,8 +69,10 @@ struct AliasedFileRemovalTests {
                 id: item.id, bookmarkData: Data([0x01]), fileName: item.fileName, libraryID: service.libraryID
             ))
 
+        fixture.context.delete(item)
+        try fixture.context.save()
         // The bookmark resolves to the existing file through the link, so the first location removes it.
-        await service.resumePendingFileRemovals().value
+        await service.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
         #expect(fixture.journal.entries(forLibrary: service.libraryID, mediaDirectory: fixture.mediaDirectory).isEmpty)

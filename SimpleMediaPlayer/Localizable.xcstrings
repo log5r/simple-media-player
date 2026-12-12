@@ -1153,6 +1153,16 @@
         }
       }
     },
+    "Could not delete from library" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリから削除できませんでした"
+          }
+        }
+      }
+    },
     "Could not export: %@" : {
       "localizations" : {
         "ja" : {

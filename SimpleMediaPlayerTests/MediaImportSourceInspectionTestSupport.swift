@@ -31,7 +31,7 @@ struct InspectionFixture {
         let mediaDirectory = directory.appendingPathComponent("Media")
         self.mediaDirectory = mediaDirectory
         try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
-        let schema = Schema([MediaItem.self, Playlist.self, PlaylistEntry.self])
+        let schema = LibrarySchema.make()
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         container = try ModelContainer(for: schema, configurations: [configuration])
         let journal = PendingFileRemovalJournal(defaults: try #require(UserDefaults(suiteName: journalSuiteName)))

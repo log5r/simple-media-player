@@ -6,6 +6,10 @@ import Testing
 
 @MainActor
 struct LibraryFileRemovalTests {
+    private func pendingItemIDs(in container: ModelContainer) throws -> [UUID] {
+        try ModelContext(container).fetch(FetchDescriptor<PendingMediaFileRemoval>()).map(\.itemID)
+    }
+
     @Test func deleteRemovesTheItemImmediatelyAndJournalsTheFileRemoval() async throws {
         let recorder = BookmarkResolutionRecorder { $0 == 1 }
         let fixture = try BookmarkFixture(recorder: recorder)
@@ -16,16 +20,16 @@ struct LibraryFileRemovalTests {
         let fileURL = fixture.mediaDirectory.appendingPathComponent(item.fileName)
         defer { recorder.release() }
 
-        let removal = fixture.service.delete(item, from: fixture.context)
+        let removal = try fixture.service.delete(item, from: fixture.context)
 
         #expect(try fixture.context.fetchCount(FetchDescriptor<MediaItem>()) == 0)
-        #expect(fixture.service.delete(item, from: fixture.context) == nil)
+        #expect(try fixture.service.delete(item, from: fixture.context) == nil)
         try await recorder.waitForCalls(1)
-        #expect(fixture.pendingRemovals().map(\.id) == [itemID])
+        #expect(try pendingItemIDs(in: fixture.container) == [itemID])
         recorder.release()
         await removal?.value
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
-        #expect(fixture.pendingRemovals().isEmpty)
+        #expect(try pendingItemIDs(in: fixture.container).isEmpty)
         #expect(recorder.mainThreadCount == 0)
         #expect(recorder.workerCount == 1)
     }
@@ -40,6 +44,8 @@ struct LibraryFileRemovalTests {
         fixture.journal.add(PendingFileRemovalJournal.Entry(
             id: item.id, bookmarkData: item.bookmarkData, fileName: item.fileName, libraryID: fixture.service.libraryID
         ))
+        fixture.context.delete(item)
+        try fixture.context.save()
         let otherDirectory = fixture.directory.appendingPathComponent("OtherMedia")
         try FileManager.default.createDirectory(at: otherDirectory, withIntermediateDirectories: true)
         let otherFile = otherDirectory.appendingPathComponent("\(UUID().uuidString).wav")
@@ -53,7 +59,7 @@ struct LibraryFileRemovalTests {
             resolveBookmark: recorder.resolve,
             removalJournal: fixture.journal
         )
-        await relaunched.resumePendingFileRemovals().value
+        await relaunched.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
         #expect(fixture.pendingRemovals().isEmpty)
@@ -86,20 +92,21 @@ struct LibraryFileRemovalTests {
             )
         }
 
-        await fixture.service.delete(item, from: fixture.context)?.value
-        await fixture.service.resumePendingFileRemovals().value
+        try await fixture.service.delete(item, from: fixture.context)?.value
+        await fixture.service.resumePendingFileRemovals(in: fixture.container).value
 
         // The item is gone, but its file could not be removed, so the entry remains for a later retry.
         #expect(try fixture.context.fetchCount(FetchDescriptor<MediaItem>()) == 0)
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
-        #expect(fixture.pendingRemovals().map(\.id) == [itemID])
+        #expect(try pendingItemIDs(in: fixture.container) == [itemID])
         // The retry reads the keys again, so the entries stay with the file until then.
         #expect(cacheEntries.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
 
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fixture.mediaDirectory.path)
-        await fixture.service.resumePendingFileRemovals().value
+        await fixture.service.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
+        #expect(try pendingItemIDs(in: fixture.container).isEmpty)
         #expect(fixture.pendingRemovals().isEmpty)
         #expect(cacheEntries.allSatisfy { FileManager.default.fileExists(atPath: $0.path) == false })
     }
@@ -123,14 +130,16 @@ struct LibraryFileRemovalTests {
                 id: item.id, bookmarkData: item.bookmarkData, fileName: item.fileName,
                 libraryID: fixture.service.libraryID
             ))
+            fixture.context.delete(item)
+            try fixture.context.save()
             let relaunched = LibraryService(
                 mediaDirectoryURL: fixture.mediaDirectory,
                 resolveBookmark: recorder.resolve,
                 removalJournal: fixture.journal
             )
-            await relaunched.resumePendingFileRemovals().value
+            await relaunched.resumePendingFileRemovals(in: fixture.container).value
         } else {
-            await fixture.service.delete(item, from: fixture.context)?.value
+            try await fixture.service.delete(item, from: fixture.context)?.value
         }
 
         #expect(FileManager.default.fileExists(atPath: fileURL.path) == false)
@@ -148,7 +157,7 @@ struct LibraryFileRemovalTests {
         try fixture.context.save()
         defer { recorder.release() }
 
-        let removal = fixture.service.delete(item, from: fixture.context)
+        let removal = try fixture.service.delete(item, from: fixture.context)
         try await recorder.waitForCalls(1)
         // The caller's snapshot still lists the deleted item while its file removal is blocked.
         await fixture.service.importFiles(from: [source], into: fixture.context, existingItems: [item])
@@ -180,7 +189,7 @@ struct LibraryFileRemovalTests {
             await fixture.service.importFiles(from: [source], into: fixture.context, existingItems: [item])
         }
         try await recorder.waitForCalls(1)
-        let removal = fixture.service.delete(item, from: fixture.context)
+        let removal = try fixture.service.delete(item, from: fixture.context)
         try await recorder.waitForCalls(2)
         // The probe finishes while the deleted item's file still exists.
         recorder.release(call: 1)
