@@ -6,9 +6,10 @@ import Testing
 /// cannot pile up blocked workers.
 @MainActor
 struct MediaImportStallTests {
-    @Test(.timeLimit(.minutes(1)))
-    func cancellingDuringTheFingerprintStopsTheReadAndTheNextRequestStartsAtOnce() async throws {
-        let probe = ChunkedFingerprintProbe(heldFileName: "large.wav")
+    @Test(.timeLimit(.minutes(1)), arguments: [1, 2])
+    func cancellingDuringTheFingerprintStopsTheReadAndTheNextRequestStartsAtOnce(heldRead: Int) async throws {
+        // Pause either the source fingerprint or verification of the managed copy.
+        let probe = ChunkedFingerprintProbe(heldRead: heldRead)
         let fixture = try InspectionFixture(recorder: ImportOperationRecorder(), readFingerprint: probe.read)
         defer { fixture.remove() }
         let large = try fixture.makeAudio(named: "large.wav", amplitude: 0.1)
@@ -21,6 +22,7 @@ struct MediaImportStallTests {
             return await service.importFiles(from: [large], into: context, existingItems: [])
         }
         try #require(await probe.waitUntilPaused(), "the import ended before reading the fingerprint")
+        #expect(try fixture.managedFiles().count == heldRead - 1)
         first.cancel()
         let cancelledAt = ContinuousClock.now
         let second = await service.importFiles(from: [next], into: context, existingItems: [])
@@ -29,8 +31,9 @@ struct MediaImportStallTests {
 
         #expect(probe.heldReadState == .stopped)
         #expect(probe.chunksRead < probe.chunkCount)
-        // The second request read its file only after the first had stopped, not after it reached the end.
-        #expect(probe.heldStatesWhenOtherReadsStarted == [.stopped])
+        // Both reads for the next request (source and managed copy) followed the stopped read.
+        let prior: [ChunkedFingerprintProbe.ReadState] = heldRead == 1 ? [] : [.notStarted]
+        #expect(probe.heldStatesWhenOtherReadsStarted == prior + [.stopped, .stopped])
         // The paused read waits up to 10 seconds for a cancellation that does not reach it.
         #expect(secondDuration < .seconds(5))
         #expect(firstSummary.createdCount == 0)
@@ -38,6 +41,7 @@ struct MediaImportStallTests {
         #expect(second.createdCount == 1)
         #expect(try fixture.items().map(\.title) == ["next"])
         #expect(try fixture.managedFiles().count == 1)
+        #expect(fixture.pendingRemovals().isEmpty)
     }
 
     @Test(.timeLimit(.minutes(1)))

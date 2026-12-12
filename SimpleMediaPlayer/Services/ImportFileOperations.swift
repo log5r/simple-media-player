@@ -11,7 +11,7 @@ nonisolated struct ImportFileOperations: Sendable {
     var openAudioFile: @Sendable (URL) throws -> Void = { _ = try AVAudioFile(forReading: $0) }
     var makeBookmark: @Sendable (URL) throws -> Data = Self.managedFileBookmark
     /// Runs in a detached task that the import's cancellation reaches; the read checks it between chunks.
-    var readFingerprint: @Sendable (URL) throws -> String = MediaImportFingerprint.read(from:)
+    var readFingerprint: @Sendable (URL) throws -> MediaImportFingerprint = MediaImportFingerprint.read(from:)
     /// Copies the source to the destination on `FileSystemWorkQueue`; the copy checks the last argument between
     /// blocks and stops with `CancellationError` once it returns true.
     var copyFile: @Sendable (URL, URL, @escaping @Sendable () -> Bool) throws -> Void = {

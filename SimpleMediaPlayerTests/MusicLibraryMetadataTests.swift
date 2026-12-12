@@ -180,7 +180,8 @@ struct MusicLibraryMetadataEditingTests {
         ), to: source)
         let probe = MusicSnapshotProbe(result: .loaded(.init(tracks: [
             MusicLibraryMetadataSnapshot.Track(
-                url: source, hints: hints(sortTitle: "Embedded title", duration: 0.1),
+                // Only the original URL matches. The managed path and tag hints cannot find this track.
+                url: source, hints: hints(sortTitle: "Different sort title", duration: 0.1),
                 values: MediaMetadataEmbeddedValues(
                     title: "Embedded title", genre: "Old Music genre", comment: "Old Music comment"
                 )

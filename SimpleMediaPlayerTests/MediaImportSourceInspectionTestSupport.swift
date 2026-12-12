@@ -21,7 +21,8 @@ struct InspectionFixture {
         beforeIsVideoFile: @escaping @Sendable (URL) -> Void = { _ in },
         afterOpenAudioFile: @escaping @Sendable () -> Void = {},
         beforeBookmark: @escaping @Sendable (URL) throws -> Void = { _ in },
-        readFingerprint: @escaping @Sendable (URL) throws -> String = MediaImportFingerprint.read(from:),
+        readFingerprint: @escaping @Sendable (URL) throws -> MediaImportFingerprint
+            = MediaImportFingerprint.read(from:),
         copyFile: @escaping @Sendable (URL, URL, @escaping @Sendable () -> Bool) throws -> Void
             = ImportFileOperations().copyFile,
         beforeResolve: @escaping @Sendable () -> Void = {},
@@ -83,7 +84,7 @@ struct InspectionFixture {
         try FileManager.default.copyItem(at: source, to: mediaDirectory.appendingPathComponent(fileName))
         let item = MediaItem(
             id: id, title: "Existing", duration: 0.1, isVideo: false, bookmarkData: Data([0xFF]),
-            fileName: fileName, importFingerprint: try MediaImportFingerprint.read(from: source)
+            fileName: fileName, importFingerprint: try MediaImportFingerprint.read(from: source).value
         )
         context.insert(item)
         try context.save()

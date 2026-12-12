@@ -8,7 +8,7 @@ nonisolated final class ChunkedFingerprintProbe: @unchecked Sendable {
     enum ReadState: Equatable { case notStarted, reading, stopped, finished }
 
     let chunkCount: Int
-    private let heldFileName: String
+    private let heldRead: Int
     private let pausedChunk: Int
     private let lock = NSLock()
     private var state = ReadState.notStarted
@@ -17,8 +17,8 @@ nonisolated final class ChunkedFingerprintProbe: @unchecked Sendable {
     private var outcome: Bool?
     private var waiter: CheckedContinuation<Bool, Never>?
 
-    init(heldFileName: String, chunkCount: Int = 8, pausedChunk: Int = 2) {
-        self.heldFileName = heldFileName
+    init(heldRead: Int, chunkCount: Int = 8, pausedChunk: Int = 2) {
+        self.heldRead = heldRead
         self.chunkCount = chunkCount
         self.pausedChunk = pausedChunk
     }
@@ -27,12 +27,16 @@ nonisolated final class ChunkedFingerprintProbe: @unchecked Sendable {
     var heldReadState: ReadState { lock.withLock { state } }
     var heldStatesWhenOtherReadsStarted: [ReadState] { lock.withLock { statesWhenOthersStarted } }
 
-    func read(from url: URL) throws -> String {
-        guard url.lastPathComponent == heldFileName else {
-            lock.withLock { statesWhenOthersStarted.append(state) }
-            return try MediaImportFingerprint.read(from: url)
+    func read(from url: URL) throws -> MediaImportFingerprint {
+        let shouldPause = lock.withLock {
+            if state == .notStarted && statesWhenOthersStarted.count + 1 == heldRead {
+                state = .reading
+                return true
+            }
+            statesWhenOthersStarted.append(state)
+            return false
         }
-        lock.withLock { state = .reading }
+        guard shouldPause else { return try MediaImportFingerprint.read(from: url) }
         do {
             for chunk in 1...chunkCount {
                 try Task.checkCancellation()

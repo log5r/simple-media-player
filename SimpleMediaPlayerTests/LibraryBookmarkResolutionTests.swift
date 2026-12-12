@@ -19,7 +19,7 @@ struct LibraryBookmarkResolutionTests {
 
         #expect(fixture.service.lastImportErrors.isEmpty)
         #expect(try fixture.context.fetchCount(FetchDescriptor<MediaItem>()) == 21)
-        #expect(legacy.importFingerprint == (try MediaImportFingerprint.read(from: source)))
+        #expect(legacy.importFingerprint == (try MediaImportFingerprint.read(from: source).value))
         #expect(recorder.mainThreadCount == 0)
         #expect(recorder.workerCount >= 21)
     }

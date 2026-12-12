@@ -14,7 +14,9 @@ struct MediaImportFingerprintTests {
         let url = directory.appendingPathComponent("source.mp3")
         try data.write(to: url)
 
-        #expect(try MediaImportFingerprint.read(from: url) == "sha256:\(digest)")
+        let fingerprint = try MediaImportFingerprint.read(from: url)
+        #expect(fingerprint.value == "sha256:\(digest)")
+        #expect(fingerprint.byteCount == UInt64(data.count))
         #expect(try MediaImportFingerprint.fileSize(of: url) == UInt64(data.count))
     }
 
@@ -28,7 +30,9 @@ struct MediaImportFingerprintTests {
         try data.write(to: url)
         let expected = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 
-        #expect(try MediaImportFingerprint.read(from: url) == "sha256:\(expected)")
+        let fingerprint = try MediaImportFingerprint.read(from: url)
+        #expect(fingerprint.value == "sha256:\(expected)")
+        #expect(fingerprint.byteCount == UInt64(byteCount))
         #expect(try MediaImportFingerprint.fileSize(of: url) == UInt64(byteCount))
     }
 

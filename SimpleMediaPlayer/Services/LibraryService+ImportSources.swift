@@ -11,16 +11,31 @@ extension LibraryService {
 
     /// Returns the item with the merged values it was made from, before the fallbacks for missing values.
     func makeMediaItem(
-        from sourceURL: URL, importFingerprint: String, musicSession: MusicLibraryMetadataSession
+        from sourceURL: URL, importFingerprint sourceFingerprint: MediaImportFingerprint,
+        musicSession: MusicLibraryMetadataSession
     ) async throws -> (MediaItem, MediaMetadataEmbeddedValues) {
         let didAccess = sourceURL.startAccessingSecurityScopedResource()
         defer { if didAccess { sourceURL.stopAccessingSecurityScopedResource() } }
-        let sources = try await readImportSources(from: sourceURL, musicSession: musicSession)
-        let importValues = await mergeImportSources(sources, fileURL: sourceURL)
-        let values = importValues.values
         let id = UUID()
         let copiedURL = try await copyIntoMediaDirectory(sourceURL, id: id)
-        let bookmark = try await bookmarkImportedCopy(copiedURL, id: id, isExtended: sources.extended != nil)
+        let fingerprint: MediaImportFingerprint
+        let sources: ImportSources
+        let importValues: ImportValues
+        let bookmark: Data
+        do {
+            // Deduplication read the source before the copy. Even if the bytes match again now,
+            // only the managed file can supply the duration and tags for the item we register.
+            fingerprint = try await importFingerprint(for: copiedURL)
+            try Task.checkCancellation()
+            guard fingerprint == sourceFingerprint else { throw ImportCopyError.sourceChanged }
+            sources = try await readImportSources(from: copiedURL, sourceURL: sourceURL, musicSession: musicSession)
+            importValues = await mergeImportSources(sources, fileURL: sourceURL)
+            bookmark = try await bookmarkImportedCopy(copiedURL, isExtended: sources.extended != nil)
+        } catch {
+            await discardImportedCopy(named: copiedURL.lastPathComponent, id: id)
+            throw error
+        }
+        let values = importValues.values
         let item = MediaItem(
             id: id,
             title: values.title ?? sourceURL.deletingPathExtension().lastPathComponent,
@@ -40,13 +55,13 @@ extension LibraryService {
             bookmarkData: bookmark,
             artworkData: importValues.artwork,
             fileName: copiedURL.lastPathComponent,
-            importFingerprint: importFingerprint
+            importFingerprint: fingerprint.value
         )
         return (item, values)
     }
 
     private func readImportSources(
-        from url: URL, musicSession: MusicLibraryMetadataSession
+        from url: URL, sourceURL: URL, musicSession: MusicLibraryMetadataSession
     ) async throws -> ImportSources {
         let extended = try await ExtendedAudioSource.probeInfo(for: url)
         let asset = AVURLAsset(url: url)
@@ -76,7 +91,7 @@ extension LibraryService {
         try Task.checkCancellation()
         let mp4 = extended == nil ? await mp4Metadata(for: url) : nil
         let music = extended == nil ? await musicLibraryMetadata(
-            for: url, mp4Metadata: mp4, duration: duration, isVideo: isVideo, session: musicSession
+            for: sourceURL, mp4Metadata: mp4, duration: duration, isVideo: isVideo, session: musicSession
         ) : nil
         let (id3, additional) = try await readTags(from: url)
         return ImportSources(
@@ -221,31 +236,17 @@ extension LibraryService {
         }
     }
 
-    /// Validates and bookmarks the managed copy. When either fails or the import is cancelled, the copy is
-    /// removed before the error is rethrown, so no unregistered file is left in the media directory.
-    private func bookmarkImportedCopy(_ copiedURL: URL, id: UUID, isExtended: Bool) async throws -> Data {
-        do {
-            if isExtended {
-                let validationTask = Task.detached(priority: .utility) {
-                    try ExtendedAudioSource.validate(for: copiedURL)
-                }
-                try await withTaskCancellationHandler {
-                    try await validationTask.value
-                } onCancel: {
-                    validationTask.cancel()
-                }
-            }
-            let makeBookmark = importFileOperations.makeBookmark
-            let bookmark = try await FileSystemWorkQueue.runCancellable(limiter: importFileLimiter) {
-                Result { try makeBookmark(copiedURL) }
-            }.get()
-            // Cancellation after the last wait still discards the copy instead of handing back an item.
-            try Task.checkCancellation()
-            return bookmark
-        } catch {
-            await discardImportedCopy(named: copiedURL.lastPathComponent, id: id)
-            throw error
+    private func bookmarkImportedCopy(_ copiedURL: URL, isExtended: Bool) async throws -> Data {
+        try Task.checkCancellation()
+        if isExtended {
+            try await Self.runDetached { try ExtendedAudioSource.validate(for: copiedURL) }
         }
+        let makeBookmark = importFileOperations.makeBookmark
+        let bookmark = try await FileSystemWorkQueue.runCancellable(limiter: importFileLimiter) {
+            Result { try makeBookmark(copiedURL) }
+        }.get()
+        try Task.checkCancellation()
+        return bookmark
     }
 
     /// Runs on the uncancellable queue: a cancelled bookmark keeps running on the same, possibly slow, volume.
@@ -278,6 +279,12 @@ extension LibraryService {
                         try FileManager.default.removeItem(at: destination)
                     }
                     try copyFile(sourceURL, destination) { stop.isRequested }
+                    if stop.isRequested { throw CancellationError() }
+                    // A cloned symbolic link would keep following changes outside the library.
+                    let attributes = try FileManager.default.attributesOfItem(atPath: destination.path)
+                    guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                        throw ImportCopyError.notRegularFile
+                    }
                 })
             }
         } onCancel: {
@@ -292,6 +299,20 @@ extension LibraryService {
         return destination
     }
 
+}
+
+private nonisolated enum ImportCopyError: LocalizedError {
+    case sourceChanged
+    case notRegularFile
+
+    var errorDescription: String? {
+        switch self {
+        case .sourceChanged:
+            L10n.string("The file changed during import. Try importing it again.")
+        case .notRegularFile:
+            L10n.string("Select the original media file to import it.")
+        }
+    }
 }
 
 private struct ImportSources {

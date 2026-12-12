@@ -22,7 +22,7 @@ struct MediaImportDeduplicationTests {
         let item = try #require(items.first)
         #expect(items.count == 1)
         #expect(item.fileName == "\(item.id.uuidString).wav")
-        #expect(item.importFingerprint == (try MediaImportFingerprint.read(from: source)))
+        #expect(item.importFingerprint == (try MediaImportFingerprint.read(from: source).value))
         #expect(try fixture.managedFiles().count == 1)
         let managedURL = try #require(fixture.service.resolvedURL(for: item))
         #expect(try Data(contentsOf: managedURL) == Data(contentsOf: source))
@@ -120,7 +120,7 @@ struct MediaImportDeduplicationTests {
 
         #expect(try fixture.items().count == 2)
         #expect(try fixture.managedFiles().count == 2)
-        #expect(legacy.importFingerprint == (try MediaImportFingerprint.read(from: source)))
+        #expect(legacy.importFingerprint == (try MediaImportFingerprint.read(from: source).value))
         #expect(unrelated.importFingerprint == nil)
         #expect(fixture.service.lastImportErrors.isEmpty)
         let verificationContext = ModelContext(fixture.container)
@@ -142,7 +142,7 @@ struct MediaImportDeduplicationTests {
 
         #expect(try fixture.items().count == 2)
         #expect(try fixture.managedFiles().count == 2)
-        #expect(legacy.importFingerprint == (try MediaImportFingerprint.read(from: oldSource)))
+        #expect(legacy.importFingerprint == (try MediaImportFingerprint.read(from: oldSource).value))
         #expect(fixture.service.lastImportErrors.isEmpty)
     }
 
@@ -157,7 +157,7 @@ struct MediaImportDeduplicationTests {
             isVideo: false,
             bookmarkData: Data([0xFF]),
             fileName: "missing.wav",
-            importFingerprint: hasFingerprint ? try MediaImportFingerprint.read(from: source) : nil
+            importFingerprint: hasFingerprint ? try MediaImportFingerprint.read(from: source).value : nil
         )
         fixture.context.insert(missing)
         try fixture.context.save()
@@ -264,7 +264,7 @@ struct MediaImportDeduplicationTests {
         #expect(items.count == 1)
         #expect(service.lastImportErrors.isEmpty)
         let item = try #require(items.first)
-        #expect(item.importFingerprint == (try MediaImportFingerprint.read(from: source)))
+        #expect(item.importFingerprint == (try MediaImportFingerprint.read(from: source).value))
         return item.id
     }
 }

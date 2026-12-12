@@ -4241,6 +4241,16 @@
         }
       }
     },
+    "Select the original media file to import it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込むには元のメディアファイルを選択してください。"
+          }
+        }
+      }
+    },
     "Selected" : {
       "localizations" : {
         "ja" : {
@@ -4609,6 +4619,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "書き出したファイルをデコードできませんでした。"
+          }
+        }
+      }
+    },
+    "The file changed during import. Try importing it again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込み中にファイルが変更されました。もう一度取り込んでください。"
           }
         }
       }
