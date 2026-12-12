@@ -62,6 +62,7 @@ final class PlayerViewModel {
     var isPreparingPlayback = false
     @ObservationIgnored var pendingPlaybackStart: Task<Void, Never>?
     @ObservationIgnored var pendingVideoLoad: Task<Void, Never>?
+    @ObservationIgnored private(set) var needsReload = false
 
     @ObservationIgnored private let libraryService: any MediaURLResolving
     @ObservationIgnored let analyzer: SpectrumAnalyzer
@@ -122,29 +123,7 @@ final class PlayerViewModel {
         analyzer.onFrame = { [weak self] frame in
             self?.acceptAudioFrame(frame)
         }
-        audioEngine.onFinished = { [weak self] in
-            // 停止・一時停止の直前に終端へ達した曲の通知では次の曲へ進まない
-            guard let self, self.isPlaying, !self.isVideoMode else { return }
-            self.next()
-        }
-        videoService.onFinished = { [weak self] in
-            guard let self, isPlaying, isVideoMode else { return }
-            next()
-        }
-        audioEngine.onError = { [weak self] message in
-            guard let self, !self.isVideoMode else { return }
-            self.cancelPendingPlaybackStart()
-            self.playbackGeneration &+= 1
-            self.errorMessage = message
-            self.isPaused = false
-            self.isPlaying = false
-            self.formatInfo = .empty
-            self.resetSpectrumFrameRate()
-        }
-        audioEngine.onFormatLoaded = { [weak self] duration, formatInfo in
-            self?.duration = duration
-            self?.formatInfo = formatInfo
-        }
+        configurePlaybackCallbacks()
         musicAnalysis.onSectionBoundariesChange = { [weak self] in self?.updateNextSectionAvailability() }
         updateVisualizationSuspension()
         audioEngine.setVolumeNormalizationEnabled(volumeNormalizationEnabled)
@@ -197,7 +176,21 @@ extension PlayerViewModel {
         currentItem.map(isTransientItem) == true
     }
 
+    func playbackFailed(_ message: String?, needsReload: Bool) {
+        cancelPendingPlaybackStart()
+        pendingVideoLoad?.cancel()
+        pendingVideoLoad = nil
+        playbackGeneration &+= 1
+        self.needsReload = needsReload
+        if let message { errorMessage = message }
+        isPaused = false
+        isPlaying = false
+        if needsReload { formatInfo = .empty }
+        resetSpectrumFrameRate()
+    }
+
     func play(item: MediaItem, in queue: [MediaItem]) {
+        needsReload = false
         cancelPendingPlaybackStart()
         pendingVideoLoad?.cancel()
         pendingVideoLoad = nil
@@ -250,7 +243,13 @@ extension PlayerViewModel {
     }
 
     func resume() {
-        guard currentItem != nil, isPlaying == false else { return }
+        guard let currentItem, isPlaying == false else { return }
+        if needsReload {
+            let target = currentTime
+            play(item: currentItem, in: queue)
+            if self.currentItem?.id == currentItem.id, target > 0 { seek(to: target) }
+            return
+        }
         transportGeneration &+= 1
         resetSpectrumFrameRate()
         requestPlaybackStart()
@@ -364,6 +363,7 @@ extension PlayerViewModel {
         let target = max(0, min(duration, time))
         sectionSeek = nil
         currentTime = target
+        guard !needsReload else { return }
         if isVideoMode {
             if pendingVideoLoad == nil { videoService.seek(to: target) }
         } else {

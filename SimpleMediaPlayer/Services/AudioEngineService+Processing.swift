@@ -184,12 +184,11 @@ nonisolated extension AudioEngineService {
         return Int((Double(fileSize) * 8 / duration / 1000).rounded())
     }
 
-    func reportError(_ error: Error, for requestID: UUID? = nil, playbackRequestID: UUID? = nil) {
+    func reportError(_ error: Error, playbackRequestID: UUID) {
         let message = error.localizedDescription
         Task { @MainActor in
-            if let requestID, self.isActiveLoad(requestID) == false { return }
-            if let playbackRequestID, self.isActivePlaybackRequest(playbackRequestID) == false { return }
-            self.onError?(message)
+            guard self.isActivePlaybackRequest(playbackRequestID) else { return }
+            self.onError?(.playback(message))
         }
     }
 

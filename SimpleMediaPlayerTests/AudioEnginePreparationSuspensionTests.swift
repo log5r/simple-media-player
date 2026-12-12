@@ -64,8 +64,9 @@ struct AudioEnginePreparationSuspensionTests {
         fixture.deadlines.fireLast()
         #expect(await fixture.engine.isEngineRunning == false)
         #expect(fixture.engine.duration == 0)
-        if end == .failure { try await waitForCondition { fixture.errors.count == 1 } }
-        if end == .cancellation { #expect(fixture.errors.isEmpty) }
+        try await waitForCondition { fixture.errors.count == 1 }
+        let message = end == .failure ? CocoaError(.fileReadUnknown).localizedDescription : nil
+        #expect(fixture.errors == [.preparation(message)])
     }
 
     @Test(arguments: PreparationPlaybackChange.allCases)
@@ -228,7 +229,7 @@ private final class PreparationSuspensionFixture {
     let deadlines = ManualIdleDeadlines()
     let engine: AudioEngineService
     private var loadedCount = 0
-    private(set) var errors: [String] = []
+    private(set) var errors: [AudioPlaybackFailure] = []
 
     init(end: PreparationEnd? = nil) async throws {
         first = try Self.makeAudio()

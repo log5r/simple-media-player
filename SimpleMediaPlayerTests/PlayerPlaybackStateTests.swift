@@ -152,7 +152,7 @@ struct PlayerPlaybackStateTests {
         fixture.player.play(item: item, in: [item])
         fixture.player.seek(to: 9)
         fixture.player.pause()
-        fixture.audio.onError?("decode failed")
+        fixture.audio.onError?(.preparation("decode failed"))
 
         #expect(fixture.player.currentTime == 9)
         #expect(fixture.player.isPaused == false)

@@ -180,7 +180,7 @@ struct LoudnessMeasurementDeferralTests {
 private final class LoadProbe {
     let engine: AudioEngineService
     var loadedDurations: [TimeInterval] = []
-    var errors: [String] = []
+    var errors: [AudioPlaybackFailure] = []
 
     init(engine: AudioEngineService) {
         self.engine = engine

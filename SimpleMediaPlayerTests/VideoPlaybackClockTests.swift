@@ -7,8 +7,57 @@ import Testing
 struct VideoPlaybackClockTests {
     enum Interruption: CaseIterable { case pause, resume, seek, stop, clear, audio, video, reload }
 
-    @Test(arguments: Interruption.allCases)
-    func delayedEndDoesNotAdvanceTheQueueAfterAnInterveningAction(_ action: Interruption) async throws {
+    @Test(arguments: [false, true])
+    func failedVideoCanBeRetriedWithoutAdvancingTheQueue(duringPlayback: Bool) async throws {
+        let url = try await makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let movie = MediaItem(title: "Movie", duration: 5, isVideo: true, bookmarkData: Data(), fileName: "movie")
+        let next = MediaItem(title: "Next", duration: 5, isVideo: false, bookmarkData: Data(), fileName: "next")
+        let resolver = FakeMediaURLResolver(urlsByID: [
+            movie.id: duringPlayback ? url : url.appendingPathExtension("missing"), next.id: url
+        ])
+        let service = VideoPlayerService(analyzer: SpectrumAnalyzer())
+        let player = PlayerViewModel(
+            libraryService: resolver, audioEngine: FakeAudioEngine(), videoService: service, startsClock: false
+        )
+        defer { player.clearCurrentItem() }
+        player.setVolume(0)
+        player.play(item: movie, in: [movie, next])
+        let start = player.pendingPlaybackStart
+        if duringPlayback {
+            await start?.value
+            try await waitUntil { service.currentTime > 0 }
+            let item = try #require(service.player.currentItem)
+            NotificationCenter.default.post(
+                name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item,
+                userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: CocoaError(.fileReadCorruptFile)]
+            )
+        }
+        try await waitUntil { player.errorMessage != nil }
+        await start?.value
+        #expect(!player.isPlaying && !player.isPaused && player.canResume)
+        #expect(player.currentItem?.id == movie.id)
+        #expect(player.canSkipToNext)
+        #expect(service.player.currentItem == nil)
+        if duringPlayback {
+            #expect(player.errorMessage == CocoaError(.fileReadCorruptFile).localizedDescription)
+        }
+
+        resolver.urlsByID[movie.id] = url
+        player.errorMessage = nil
+        player.seek(to: 1)
+        player.synchronizePlaybackClock()
+        player.togglePlayPause()
+        await player.pendingPlaybackStart?.value
+        #expect(player.currentTime == 1)
+        try await waitUntil { service.currentTime > 1.05 }
+        #expect(player.isPlaying)
+        #expect(player.currentItem?.id == movie.id)
+        #expect(player.errorMessage == nil)
+    }
+
+    @Test(arguments: Interruption.allCases, [false, true])
+    func delayedEndCannotChangePlaybackAfterAnInterveningAction(_ action: Interruption, failed: Bool) async throws {
         let url = try await makeSilentAudio()
         defer { try? FileManager.default.removeItem(at: url) }
         let notifications = HeldFinishNotifications()
@@ -30,7 +79,8 @@ struct VideoPlaybackClockTests {
         await player.pendingPlaybackStart?.value
         try #require(player.isPlaying)
         let item = try #require(service.player.currentItem)
-        NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+        let name = failed ? AVPlayerItem.failedToPlayToEndTimeNotification : AVPlayerItem.didPlayToEndTimeNotification
+        NotificationCenter.default.post(name: name, object: item)
         try #require(notifications.pendingCount == 1)
 
         switch action {
@@ -45,9 +95,12 @@ struct VideoPlaybackClockTests {
         await player.pendingPlaybackStart?.value
         let generation = player.playbackGeneration
         let currentID = player.currentItem?.id
+        let playing = player.isPlaying
         notifications.deliverNext()
         #expect(player.playbackGeneration == generation)
         #expect(player.currentItem?.id == currentID)
+        #expect(player.isPlaying == playing)
+        #expect(player.errorMessage == nil)
         #expect(player.isPaused == (action == .pause))
         if action == .resume || action == .seek {
             NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
