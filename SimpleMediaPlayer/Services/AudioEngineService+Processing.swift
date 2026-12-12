@@ -96,7 +96,7 @@ nonisolated extension AudioEngineService {
         }
         if audioFile != nil { pendingSeek = nil }
         stateLock.unlock()
-        guard let audioFile else {
+        guard audioFile != nil else {
             if preparationTask != nil {
                 playWhenReady = request.autoPlay
                 if request.autoPlay == false { suspendAfterTail() }
@@ -104,7 +104,7 @@ nonisolated extension AudioEngineService {
             return
         }
         playWhenReady = false
-        let target = max(0, min(audioFile.length, AVAudioFramePosition(request.time * sampleRate)))
+        let target = frame(for: request.time)
         seekFrame = target
         setDisplayClock(playing: false)
         invalidateScheduledSegment()
@@ -119,39 +119,56 @@ nonisolated extension AudioEngineService {
     }
 
     func schedule(file: AVAudioFile, from frame: AVAudioFramePosition) {
-        let remaining = AVAudioFrameCount(max(0, file.length - frame))
-        guard remaining > 0 else {
-            notifyFinished()
-            return
-        }
-        startFrame = frame
+        invalidateScheduledSegment()
+        playbackSegments = AudioPlaybackSegments(
+            nextFrame: frame, length: file.length, maximumFrameCount: maximumSegmentFrameCount
+        )
         seekFrame = frame
         resetDisplayClock(to: Double(frame) / sampleRate, latency: playbackProcessingLatency)
-        // 世代番号で stop 済みセグメントの完了コールバックを無効化する。
-        // 世代の比較を controlQueue 上に寄せることで stop() との競合も排除する
-        scheduleGeneration += 1
+        // Keep one segment ahead so playback can cross a boundary before the callback runs.
+        scheduleNextSegment(of: file)
+        scheduleNextSegment(of: file)
+    }
+
+    private func scheduleNextSegment(of file: AVAudioFile) {
+        guard let segment = playbackSegments?.next() else { return }
         let generation = scheduleGeneration
         playerNode.scheduleSegment(
             file,
-            startingFrame: frame,
-            frameCount: remaining,
+            startingFrame: segment.startFrame,
+            frameCount: segment.frameCount,
             at: nil,
-            completionCallbackType: .dataPlayedBack
+            completionCallbackType: segment.isLast ? .dataPlayedBack : .dataConsumed
         ) { [weak self] _ in
             guard let self else { return }
             self.controlQueue.async {
-                guard generation == self.scheduleGeneration, self.engine.isRunning else { return }
-                self.finishPlayback(at: file.length)
+                self.segmentCompleted(segment, generation: generation)
             }
+        }
+    }
+
+    func segmentCompleted(_ segment: AudioPlaybackSegments.Segment, generation: Int) {
+        // stop() also invokes callbacks. A stale callback must neither refill nor finish a new schedule.
+        guard generation == scheduleGeneration, engine.isRunning, let audioFile else { return }
+        if segment.isLast {
+            finishPlayback(at: segment.endFrame)
+        } else {
+            scheduleNextSegment(of: audioFile)
         }
     }
 
     func invalidateScheduledSegment() {
         scheduleGeneration += 1
+        playbackSegments = nil
     }
 
     func frame(for time: TimeInterval) -> AVAudioFramePosition {
-        AVAudioFramePosition(max(0, min(duration, time)) * sampleRate)
+        guard let audioFile, time > 0 else { return 0 }
+        let length = audioFile.length
+        let position = time * sampleRate
+        // Double(Int64.max) rounds up, so clamp before converting a seek back to a frame.
+        guard position < Double(length) else { return length }
+        return AVAudioFramePosition(position)
     }
 
     // 実ファイルサイズ ÷ 再生時間からの概算(可変ビットレートやロスレスでも実測値になる)
