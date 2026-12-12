@@ -182,7 +182,7 @@ nonisolated extension AudioEngineService {
             guard self.isActiveLoad(requestID) else { return }
             self.onFormatLoaded?(duration, formatInfo)
         }
-        performPendingSeek(for: requestID)
+        performPendingSeek(for: requestID, stage: .waitingForAudio)
         if playWhenReady {
             playWhenReady = false
             performPlay()
@@ -198,14 +198,7 @@ nonisolated extension AudioEngineService {
 
     func play() {
         stateLock.lock()
-        if let request = pendingSeek {
-            pendingSeek = PendingSeek(
-                time: request.time,
-                autoPlay: true,
-                loadID: request.loadID,
-                seekID: request.seekID
-            )
-        }
+        pendingSeek?.autoPlay = true
         let playbackRequestID = renewPlaybackRequestLocked()
         stateLock.unlock()
         controlQueue.async {
@@ -220,14 +213,7 @@ nonisolated extension AudioEngineService {
 
     func pause() {
         stateLock.lock()
-        if let request = pendingSeek {
-            pendingSeek = PendingSeek(
-                time: request.time,
-                autoPlay: false,
-                loadID: request.loadID,
-                seekID: request.seekID
-            )
-        }
+        pendingSeek?.autoPlay = false
         let playbackRequestID = renewPlaybackRequestLocked()
         stateLock.unlock()
         controlQueue.async {

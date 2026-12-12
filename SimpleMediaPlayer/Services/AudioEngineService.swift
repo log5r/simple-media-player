@@ -1,11 +1,16 @@
 import AVFoundation
 import Foundation
 
-struct PendingSeek {
+nonisolated struct PendingSeek {
+    enum Stage: Equatable {
+        case queued(UUID)
+        case waitingForAudio
+    }
+
     let time: TimeInterval
-    let autoPlay: Bool
+    var autoPlay: Bool
     let loadID: UUID
-    let seekID: UUID
+    var stage: Stage
 }
 
 // AVAudio 系の操作(stop / scheduleSegment など)は内部で下位 QoS スレッドとの

@@ -23,18 +23,17 @@ nonisolated extension AudioEngineService {
         }
     }
 
-    // シーク連打に備えて要求は最新値だけ保持し、キュー上で順番が来た時点の
-    // 最新要求のみを実行する(先行のキュー項目が消費済みなら何もしない)
+    // シーク連打に備えて最新の要求だけを保持し、制御キューでその要求の順番が来たら適用する。
     func seek(to time: TimeInterval, autoPlay: Bool) {
-        let seekID = UUID()
         stateLock.lock()
         let requestID = activeLoadID
-        pendingSeek = PendingSeek(time: time, autoPlay: autoPlay, loadID: requestID, seekID: seekID)
         let playbackRequestID = renewPlaybackRequestLocked()
+        let stage = PendingSeek.Stage.queued(playbackRequestID)
+        pendingSeek = PendingSeek(time: time, autoPlay: autoPlay, loadID: requestID, stage: stage)
         stateLock.unlock()
         controlQueue.async {
             self.appliedPlaybackRequestID = playbackRequestID
-            self.performPendingSeek(for: requestID, seekID: seekID)
+            self.performPendingSeek(for: requestID, stage: stage)
         }
     }
 
