@@ -153,7 +153,7 @@ struct LibraryFileRemovalTests {
         let source = try fixture.makeAudio(named: "song.wav", frameCount: 4_410)
         let item = try fixture.insertItem(copying: source)
         let itemID = item.id
-        item.importFingerprint = try MediaImportFingerprint.read(from: source)
+        item.importFingerprint = try MediaImportFingerprint.read(from: source).value
         try fixture.context.save()
         defer { recorder.release() }
 
@@ -180,7 +180,7 @@ struct LibraryFileRemovalTests {
         let item = try fixture.insertItem(copying: source)
         let itemFile = fixture.mediaDirectory.appendingPathComponent(item.fileName)
         if hasFingerprint {
-            item.importFingerprint = try MediaImportFingerprint.read(from: source)
+            item.importFingerprint = try MediaImportFingerprint.read(from: source).value
             try fixture.context.save()
         }
         defer { recorder.release() }

@@ -31,9 +31,10 @@ struct MediaImportSourceInspectionTests {
         #expect(item.isVideo == false)
         #expect(item.duration > 0)
         #expect(try fixture.managedFiles().map(\.lastPathComponent) == [item.fileName])
-        // The successful import neither journals nor removes its copy.
+        // Only the broken file's copy was discarded. The valid file is the only one bookmarked.
         #expect(fixture.pendingRemovals().isEmpty)
-        #expect(recorder.removals().isEmpty)
+        #expect(recorder.removals().map(\.wasJournaled) == [true])
+        #expect(recorder.calls(.makeBookmark).count == 1)
         // `resolvedURL(for:)` falls back to the file name, so the bookmark is resolved on its own here.
         var isStale = false
         let bookmarked = try URL(

@@ -97,7 +97,7 @@ extension LibraryService {
         // The duplicate checks share the import's limiter: a check left blocked by a cancelled request keeps
         // its slot, so cancel-and-retry cycles on a stalled volume cannot pile up blocked workers either.
         var isDuplicate = try await hasAvailableFileCancellable(
-            for: index.byFingerprint[fingerprint] ?? [], in: context, limiter: importFileLimiter
+            for: index.byFingerprint[fingerprint.value] ?? [], in: context, limiter: importFileLimiter
         )
         if !isDuplicate, !index.legacyItems.isEmpty {
             if index.legacyItemsBySize == nil {
@@ -106,7 +106,7 @@ extension LibraryService {
             var fingerprints = index.byFingerprint
             do {
                 isDuplicate = try await hasMatchingLegacyFile(
-                    (url, fingerprint), candidates: index.legacyItemsBySize ?? [:],
+                    fingerprint, candidates: index.legacyItemsBySize ?? [:],
                     index: &fingerprints, context: context
                 )
             } catch {
@@ -151,19 +151,18 @@ extension LibraryService {
     }
 
     private func hasMatchingLegacyFile(
-        _ source: (url: URL, fingerprint: String), candidates: [UInt64: [(item: MediaItem, url: URL)]],
+        _ source: MediaImportFingerprint, candidates: [UInt64: [(item: MediaItem, url: URL)]],
         index: inout [String: [MediaItem]], context: ModelContext
     ) async throws -> Bool {
-        let size = try await Self.runDetached { try MediaImportFingerprint.fileSize(of: source.url) }
-        for (candidate, url) in candidates[size] ?? [] where candidate.importFingerprint == nil {
+        for (candidate, url) in candidates[source.byteCount] ?? [] where candidate.importFingerprint == nil {
             // A failed read skips the candidate, but cancellation stops the comparison before the index changes.
             try Task.checkCancellation()
             let fingerprint = try? await importFingerprint(for: url)
             try Task.checkCancellation()
             guard let fingerprint, isLibraryItemLive(candidate, in: context) else { continue }
-            candidate.importFingerprint = fingerprint
-            index[fingerprint, default: []].append(candidate)
-            if fingerprint == source.fingerprint { return true }
+            candidate.importFingerprint = fingerprint.value
+            index[fingerprint.value, default: []].append(candidate)
+            if fingerprint == source { return true }
         }
         return false
     }
@@ -254,7 +253,7 @@ extension LibraryService {
         currentImportFileName = nil
     }
 
-    private func importFingerprint(for url: URL) async throws -> String {
+    func importFingerprint(for url: URL) async throws -> MediaImportFingerprint {
         let readFingerprint = importFileOperations.readFingerprint
         return try await Self.runDetached { try readFingerprint(url) }
     }
