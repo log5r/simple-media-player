@@ -5,6 +5,74 @@ import Testing
 
 @MainActor
 struct PlayerPlaybackGenerationTests {
+    enum VideoReplacement: CaseIterable { case stop, clear, audio, video, reload }
+
+    @Test(arguments: VideoReplacement.allCases)
+    func supersededVideoLoadNeverStarts(_ action: VideoReplacement) async throws {
+        let movie = makeItem(title: "Movie", isVideo: true)
+        let next = makeItem(title: "Next", isVideo: action == .video)
+        let movieURL = URL(fileURLWithPath: "/tmp/movie.mov")
+        let nextURL = URL(fileURLWithPath: "/tmp/next.mov")
+        let fixture = makePlayerFixture(urlsByID: [movie.id: movieURL, next.id: nextURL])
+        let player = fixture.player
+        player.play(item: movie, in: [movie])
+        let oldLoad = try #require(player.pendingVideoLoad)
+
+        // Keep the main actor until the first selection has been superseded.
+        switch action {
+        case .stop: player.stop()
+        case .clear: player.clearCurrentItem()
+        case .audio, .video: player.play(item: next, in: [next])
+        case .reload: player.play(item: movie, in: [movie])
+        }
+        await oldLoad.value
+        await player.pendingPlaybackStart?.value
+        let expected = action == .reload ? [movieURL] : (action == .video ? [nextURL] : [])
+        #expect(fixture.video.loadedURLs == expected)
+        #expect(fixture.video.playCallCount == expected.count)
+        #expect(fixture.audio.playCallCount == (action == .audio ? 1 : 0))
+        #expect(player.formatInfo == .empty)
+    }
+
+    @Test func pausedVideoLoadAppliesOnlyTheLatestSeekBeforeResuming() async throws {
+        let movie = makeItem(title: "Movie", isVideo: true)
+        let fixture = makePlayerFixture(urlsByID: [movie.id: URL(fileURLWithPath: "/tmp/movie.mov")])
+        let player = fixture.player
+        player.play(item: movie, in: [movie])
+        let load = try #require(player.pendingVideoLoad)
+        player.pause()
+        player.seek(to: 5)
+        player.seek(to: 12)
+        player.synchronizePlaybackClock()
+        #expect(fixture.video.seekTimes.isEmpty)
+        await load.value
+
+        #expect(player.isPaused)
+        #expect(player.currentTime == 12)
+        #expect(fixture.video.seekTimes == [12])
+        #expect(fixture.video.playCallCount == 0)
+        player.resume()
+        #expect(fixture.video.loadedURLs.count == 1)
+        #expect(fixture.video.playCallCount == 1)
+    }
+
+    @Test func earlierVideoFormatCannotReplaceTheCurrentDisplay() async throws {
+        let movie = makeItem(title: "Movie", isVideo: true)
+        let fixture = makePlayerFixture(urlsByID: [movie.id: URL(fileURLWithPath: "/tmp/movie.mov")])
+        let player = fixture.player
+        player.play(item: movie, in: [movie])
+        await player.pendingPlaybackStart?.value
+        let previousFormat = try #require(fixture.video.onFormatLoaded)
+        player.play(item: movie, in: [movie])
+        await player.pendingPlaybackStart?.value
+        let currentFormat = MediaFormatInfo(sampleRateHz: 48_000, bitrateKbps: 192)
+        fixture.video.onFormatLoaded?(currentFormat)
+        previousFormat(MediaFormatInfo(sampleRateHz: 44_100, bitrateKbps: 128))
+        #expect(player.formatInfo == currentFormat)
+        player.stop()
+        #expect(player.formatInfo == .empty)
+    }
+
     @Test func reloadingTheSameItemInvalidatesAnEarlierSeekTarget() {
         let item = makeItem(title: "Same item")
         let url = URL(fileURLWithPath: "/tmp/generation-audio.wav")

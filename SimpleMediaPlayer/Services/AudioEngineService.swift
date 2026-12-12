@@ -36,9 +36,8 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     let preparePlayer: @Sendable (AVAudioPlayerNode, AVAudioFrameCount) -> Void
     let maximumSegmentFrameCount: AVAudioFrameCount
     typealias IdleSchedule = @Sendable (TimeInterval, DispatchQueue, DispatchWorkItem) -> Void
-    typealias FinishDelivery = @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
     let scheduleIdleSuspension: IdleSchedule?
-    let deliverFinishNotification: FinishDelivery
+    let deliverFinishNotification: PlaybackFinishDelivery
     let controlQueue = DispatchQueue(label: "SimpleMediaPlayer.AudioEngineService.control", qos: .userInitiated)
 
     // controlQueue 上でのみ触る状態
@@ -92,7 +91,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
         preparePlayer: @escaping @Sendable (AVAudioPlayerNode, AVAudioFrameCount) -> Void = {
             $0.prepare(withFrameCount: $1)
         },
-        deliverFinishNotification: @escaping FinishDelivery = { notification in
+        deliverFinishNotification: @escaping PlaybackFinishDelivery = { notification in
             Task { @MainActor in notification() }
         }
     ) {

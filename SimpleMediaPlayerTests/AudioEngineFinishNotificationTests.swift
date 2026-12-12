@@ -157,7 +157,7 @@ private final class FinishProbe {
     }
 }
 
-nonisolated private final class HeldFinishNotifications: @unchecked Sendable {
+nonisolated final class HeldFinishNotifications: @unchecked Sendable {
     let enqueued = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var pending: [@MainActor @Sendable () -> Void] = []

@@ -37,6 +37,7 @@ extension PlayerViewModel {
     func synchronizePlaybackClock() {
         guard isPlaying || currentItem != nil else { return }
         if isVideoMode {
+            guard pendingVideoLoad == nil else { return }
             currentTime = videoService.currentTime
             if duration <= 0, videoService.duration > 0 { duration = videoService.duration }
         } else {

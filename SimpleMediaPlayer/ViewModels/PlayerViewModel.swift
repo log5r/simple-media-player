@@ -128,10 +128,8 @@ final class PlayerViewModel {
             self.next()
         }
         videoService.onFinished = { [weak self] in
-            self?.next()
-        }
-        videoService.onFormatLoaded = { [weak self] formatInfo in
-            self?.formatInfo = formatInfo
+            guard let self, isPlaying, isVideoMode else { return }
+            next()
         }
         audioEngine.onError = { [weak self] message in
             guard let self, !self.isVideoMode else { return }
@@ -201,6 +199,7 @@ extension PlayerViewModel {
 
     func play(item: MediaItem, in queue: [MediaItem]) {
         cancelPendingPlaybackStart()
+        pendingVideoLoad?.cancel()
         pendingVideoLoad = nil
         playbackGeneration &+= 1
         transportGeneration &+= 1
@@ -212,6 +211,8 @@ extension PlayerViewModel {
             errorMessage = L10n.format("Could not open file: %@", item.title)
             return
         }
+        // Invalidate the previous video synchronously, even when the next load is also a video.
+        if isVideoMode || !item.isVideo { videoService.close() }
         musicAnalysis.reset()
         isPaused = false
         self.queue = queue
@@ -231,17 +232,8 @@ extension PlayerViewModel {
 
         if item.isVideo {
             audioEngine.suspend()
-            let generation = playbackGeneration
-            let videoService = videoService
-            pendingVideoLoad = Task { [weak self] in
-                await videoService.load(url: url)
-                guard let self, playbackGeneration == generation,
-                      currentItem?.id == item.id, isVideoMode else { return }
-                duration = videoService.duration > 0 ? videoService.duration : item.duration
-                pendingVideoLoad = nil
-            }
+            prepareVideo(url: url, itemID: item.id)
         } else {
-            videoService.close()
             audioEngine.load(url: url)
             isVideoMode = false
             showVideoArea = false
@@ -373,7 +365,7 @@ extension PlayerViewModel {
         sectionSeek = nil
         currentTime = target
         if isVideoMode {
-            videoService.seek(to: target)
+            if pendingVideoLoad == nil { videoService.seek(to: target) }
         } else {
             audioEngine.seek(to: target, autoPlay: isPlaying)
         }
@@ -382,10 +374,12 @@ extension PlayerViewModel {
     }
 
     private func closeVideoSession() {
+        pendingVideoLoad?.cancel()
         pendingVideoLoad = nil
         playbackGeneration &+= 1
         musicAnalysis.reset()
         videoService.close()
+        formatInfo = .empty
         currentItem = nil
         queue = []
         currentTime = 0
