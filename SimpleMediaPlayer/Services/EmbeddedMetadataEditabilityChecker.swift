@@ -5,6 +5,23 @@ nonisolated struct MediaFileReference: Sendable {
     let id: UUID
     let bookmarkData: Data
     let fileName: String
+
+    /// A bookmark can still resolve to the old container after a move. Only retry the
+    /// UUID-based name created for this item, never a transient Music export or a renamed file.
+    func resolvedURL(fallbackURL: URL, resolveBookmark: (Data, URL) -> URL) -> URL {
+        let url = resolveBookmark(bookmarkData, fallbackURL)
+        guard url.isFileURL, url.path != fallbackURL.path, url.lastPathComponent == fileName,
+              fallbackURL.deletingPathExtension().lastPathComponent == id.uuidString else { return url }
+
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        // A failed existence check could mean permission was denied. Require ENOENT at the old
+        // path and a regular file (not a link into another library) at the current path.
+        var info = stat()
+        guard lstat(url.path, &info) != 0, errno == ENOENT,
+              lstat(fallbackURL.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return url }
+        return fallbackURL
+    }
 }
 
 /// Only value snapshots cross the actor boundary; bookmark resolution and file probes run in the worker.
@@ -34,7 +51,8 @@ nonisolated struct EmbeddedMetadataEditabilityChecker: Sendable {
             for input in inputs {
                 try Task.checkCancellation()
                 let isEditable = try autoreleasepool {
-                    let url = resolve(input.bookmarkData, directory.appendingPathComponent(input.fileName))
+                    let fallback = directory.appendingPathComponent(input.fileName, isDirectory: false)
+                    let url = input.resolvedURL(fallbackURL: fallback, resolveBookmark: resolve)
                     try Task.checkCancellation()
                     return try inspect(url)
                 }
