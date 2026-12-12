@@ -76,7 +76,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     var activePlaybackRequestID = UUID()
 
     var onFinished: (@MainActor () -> Void)?
-    var onError: (@MainActor (String) -> Void)?
+    var onError: (@MainActor (AudioPlaybackFailure) -> Void)?
     var onFormatLoaded: (@MainActor (_ duration: TimeInterval, _ formatInfo: MediaFormatInfo) -> Void)?
 
     init(

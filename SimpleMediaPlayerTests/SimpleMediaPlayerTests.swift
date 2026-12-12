@@ -2277,7 +2277,7 @@ struct PlayerViewModelTests {
         fixture.audio.onFinished?()
         #expect(fixture.player.currentItem?.id == second.id)
 
-        fixture.audio.onError?("decode failed")
+        fixture.audio.onError?(.preparation("decode failed"))
         #expect(fixture.player.errorMessage == "decode failed")
         #expect(fixture.player.isPlaying == false)
         #expect(fixture.player.formatInfo == .empty)
@@ -2773,7 +2773,7 @@ final class FakeAudioEngine: AudioPlaybackControlling {
     var currentTime: TimeInterval = 0
     var duration: TimeInterval = 0
     var onFinished: (@MainActor () -> Void)?
-    var onError: (@MainActor (String) -> Void)?
+    var onError: (@MainActor (AudioPlaybackFailure) -> Void)?
     var onFormatLoaded: (@MainActor (_ duration: TimeInterval, _ formatInfo: MediaFormatInfo) -> Void)?
 
     var loadedURLs: [URL] = []
@@ -2844,8 +2844,8 @@ final class FakeVideoService: VideoPlaybackControlling {
     var currentTime: TimeInterval = 0
     var duration: TimeInterval = 0
     var onFinished: (() -> Void)?
+    var onError: (@MainActor (String) -> Void)?
     var onFormatLoaded: (@MainActor (MediaFormatInfo) -> Void)?
-
     var loadedURLs: [URL] = []
     var playCallCount = 0
     var pauseCallCount = 0

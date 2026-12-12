@@ -25,7 +25,7 @@ struct AudioEnginePlayFailureTests {
         defer { service.suspend() }
         var loaded = false
         var finishCount = 0
-        var errors: [String] = []
+        var errors: [AudioPlaybackFailure] = []
         service.onFormatLoaded = { _, _ in loaded = true }
         service.onFinished = { finishCount += 1 }
         service.onError = { errors.append($0) }

@@ -30,7 +30,7 @@ struct ExtendedAudioImportPlaybackTests {
 
         var loadedDuringImport = false
         var playedDuringImport = false
-        var playbackErrors: [String] = []
+        var playbackErrors: [AudioPlaybackFailure] = []
         engine.onFormatLoaded = { duration, _ in loadedDuringImport = duration > 0 && service.isImporting }
         engine.onError = { playbackErrors.append($0) }
         analyzer.onFrame = { frame in

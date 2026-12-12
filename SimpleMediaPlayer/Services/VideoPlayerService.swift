@@ -9,13 +9,15 @@ final class VideoPlayerService {
     private struct PlaybackRequest {
         let id: UUID
         let endObserver: NSObjectProtocol
+        let failureObserver: NSObjectProtocol
         var reachedEnd = false
     }
 
-    let player = AVPlayer()
+    private(set) var player = AVPlayer()
     private let analyzer: SpectrumAnalyzer
     private let deliverFinishNotification: PlaybackFinishDelivery
     private var playbackRequest: PlaybackRequest?
+    @ObservationIgnored private var statusObservations: [NSKeyValueObservation] = []
     private var audioTapProcessor: VideoAudioTapProcessor?
     private var equalizerSettings = EqualizerSettings.flat
     private var loadGeneration = 0
@@ -28,6 +30,7 @@ final class VideoPlayerService {
     }
     var duration: TimeInterval = 0
     var onFinished: (() -> Void)?
+    var onError: (@MainActor (String) -> Void)?
     var onFormatLoaded: (@MainActor (MediaFormatInfo) -> Void)?
 
     init(
@@ -42,6 +45,7 @@ final class VideoPlayerService {
 
     func load(url: URL) async {
         loadGeneration += 1
+        statusObservations.removeAll()
         pause()
         duration = 0
         seekPending = false
@@ -52,13 +56,45 @@ final class VideoPlayerService {
         let processor = await audioTapProcessor(for: item, asset: asset)
         guard generation == loadGeneration else { return }
         audioTapProcessor = processor
+        // A failed AVPlayer cannot play another item.
+        if player.status == .failed {
+            let replacement = AVPlayer()
+            replacement.volume = player.volume
+            player = replacement
+        }
+        observeFailures(of: item, generation: generation)
         player.replaceCurrentItem(with: item)
         let loadedDuration = (try? await asset.load(.duration).seconds) ?? 0
         guard generation == loadGeneration else { return }
         duration = loadedDuration.isFinite && loadedDuration > 0 ? loadedDuration : 0
         let formatInfo = await Self.formatInfo(for: asset, url: url, duration: duration)
         guard generation == loadGeneration else { return }
+        guard item.status != .failed, player.status != .failed else { return failPlayback() }
         onFormatLoaded?(formatInfo)
+    }
+
+    // Status belongs to the load, including while paused. Replacing the item starts preparation.
+    private func observeFailures(of item: AVPlayerItem, generation: Int) {
+        let report: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, generation == loadGeneration, player.currentItem === item else { return }
+                failPlayback()
+            }
+        }
+        statusObservations = [
+            item.observe(\.status, options: [.initial, .new]) { item, _ in
+                if item.status == .failed { report() }
+            },
+            player.observe(\.status, options: [.initial, .new]) { player, _ in
+                if player.status == .failed { report() }
+            }
+        ]
+    }
+
+    private func failPlayback(_ error: Error? = nil) {
+        let message = (error ?? player.currentItem?.error ?? player.error ?? AVError(.unknown)).localizedDescription
+        close()
+        onError?(message)
     }
 
     // A seek or resume keeps the same item. Give each playback a new observer so even
@@ -70,23 +106,31 @@ final class VideoPlayerService {
         let generation = loadGeneration
         let requestID = UUID()
         let observer = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.didPlayToEndTimeNotification,
-            object: item,
-            queue: .main
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.receivedEnd(of: itemID, generation: generation, requestID: requestID)
             }
         }
-        playbackRequest = PlaybackRequest(id: requestID, endObserver: observer)
+        let failureObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] notification in
+            let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            MainActor.assumeIsolated {
+                self?.receivedEnd(of: itemID, generation: generation, requestID: requestID,
+                                  failure: error ?? AVError(.unknown))
+            }
+        }
+        playbackRequest = PlaybackRequest(id: requestID, endObserver: observer, failureObserver: failureObserver)
     }
 
-    private func receivedEnd(of itemID: ObjectIdentifier, generation: Int, requestID: UUID) {
+    private func receivedEnd(of itemID: ObjectIdentifier, generation: Int, requestID: UUID, failure: Error? = nil) {
         guard playbackRequest?.id == requestID else { return }
         playbackRequest?.reachedEnd = true
         deliverFinishNotification { [weak self] in
             guard let self, playbackRequest?.id == requestID, loadGeneration == generation,
                   let current = player.currentItem, ObjectIdentifier(current) == itemID else { return }
+            if let failure { return failPlayback(failure) }
             invalidatePlaybackRequest()
             onFinished?()
         }
@@ -96,9 +140,13 @@ final class VideoPlayerService {
         guard let request = playbackRequest else { return }
         playbackRequest = nil
         NotificationCenter.default.removeObserver(request.endObserver)
+        NotificationCenter.default.removeObserver(request.failureObserver)
     }
 
     func play() {
+        guard let item = player.currentItem, item.status != .failed, player.status != .failed else {
+            return failPlayback()
+        }
         observePlaybackEnd()
         audioTapProcessor?.state.setActive(!seekPending)
         player.play()
@@ -126,6 +174,7 @@ final class VideoPlayerService {
 
     func close() {
         loadGeneration += 1
+        statusObservations.removeAll()
         stop()
         player.replaceCurrentItem(with: nil)
         duration = 0

@@ -109,7 +109,7 @@ private final class RealtimeClockFixture {
     let tolerance = 4.0 / 48_000
     private var loaded = false
     private(set) var finishCount = 0
-    private(set) var errors: [String] = []
+    private(set) var errors: [AudioPlaybackFailure] = []
     private(set) var frames: [AudioFrameData] = []
 
     init() async throws {

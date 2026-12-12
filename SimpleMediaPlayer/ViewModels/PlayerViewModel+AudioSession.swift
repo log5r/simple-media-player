@@ -1,6 +1,29 @@
 import Foundation
 
 extension PlayerViewModel {
+    func configurePlaybackCallbacks() {
+        audioEngine.onFinished = { [weak self] in
+            // 停止・一時停止の直前に終端へ達した曲の通知では次の曲へ進まない
+            guard let self, self.isPlaying, !self.isVideoMode else { return }
+            self.next()
+        }
+        videoService.onFinished = { [weak self] in
+            guard let self, isPlaying, isVideoMode else { return }
+            next()
+        }
+        audioEngine.onError = { [weak self] failure in
+            guard let self, !isVideoMode else { return }
+            switch failure {
+            case .preparation(let message): playbackFailed(message, needsReload: true)
+            case .playback(let message): playbackFailed(message, needsReload: false)
+            }
+        }
+        audioEngine.onFormatLoaded = { [weak self] duration, formatInfo in
+            self?.duration = duration
+            self?.formatInfo = formatInfo
+        }
+    }
+
     // Pause cancels the start request, but the selected video still loads for a later resume.
     func prepareVideo(url: URL, itemID: UUID) {
         let generation = playbackGeneration
@@ -8,6 +31,9 @@ extension PlayerViewModel {
         let isCurrent = { [weak self] in
             guard let self else { return false }
             return isVideoMode && playbackGeneration == generation && currentItem?.id == itemID
+        }
+        videoService.onError = { [weak self] message in
+            if isCurrent() { self?.playbackFailed(message, needsReload: true) }
         }
         videoService.onFormatLoaded = { [weak self] info in
             if isCurrent() { self?.formatInfo = info }
@@ -64,11 +90,12 @@ extension PlayerViewModel {
     }
 
     private func playPreparedMedia() {
+        // A synchronous playback error must be able to clear the playing state.
+        isPlaying = true
         if isVideoMode {
             videoService.play()
         } else {
             audioEngine.play()
         }
-        isPlaying = true
     }
 }

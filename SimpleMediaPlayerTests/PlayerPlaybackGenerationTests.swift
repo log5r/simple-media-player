@@ -73,6 +73,37 @@ struct PlayerPlaybackGenerationTests {
         #expect(player.formatInfo == .empty)
     }
 
+    @Test func failureDuringVideoLoadCancelsStartAndCannotAffectRetry() async throws {
+        let movie = makeItem(title: "Movie", isVideo: true)
+        let video = DelayedVideoLoadService()
+        let player = PlayerViewModel(
+            libraryService: FakeMediaURLResolver(urlsByID: [movie.id: URL(fileURLWithPath: "/tmp/movie.mov")]),
+            audioEngine: FakeAudioEngine(), videoService: video, startsClock: false
+        )
+        player.play(item: movie, in: [movie])
+        let firstStart = try #require(player.pendingPlaybackStart)
+        await video.waitUntilLoading()
+        let failed = try #require(video.onError)
+        failed("Cannot load movie")
+        #expect(player.errorMessage == "Cannot load movie")
+        #expect(player.canResume)
+        #expect(!player.canPause)
+        video.completeLoading()
+        await firstStart.value
+        #expect(video.playCallCount == 0)
+
+        player.errorMessage = nil
+        player.resume()
+        let retry = try #require(player.pendingPlaybackStart)
+        await video.waitUntilLoading()
+        failed("First load failed again")
+        video.completeLoading()
+        await retry.value
+        #expect(video.playCallCount == 1)
+        #expect(player.isPlaying)
+        #expect(player.errorMessage == nil)
+    }
+
     @Test func reloadingTheSameItemInvalidatesAnEarlierSeekTarget() {
         let item = makeItem(title: "Same item")
         let url = URL(fileURLWithPath: "/tmp/generation-audio.wav")
@@ -106,7 +137,7 @@ struct PlayerPlaybackGenerationTests {
         case .engineReset:
             fixture.player.resetAudioEngine()
         case .decodeFailure:
-            fixture.audio.onError?("decode failed")
+            fixture.audio.onError?(.preparation("decode failed"))
         case .resolutionFailure:
             fixture.player.play(item: makeItem(title: "Missing"), in: [])
         }
@@ -190,7 +221,7 @@ struct PlayerPlaybackGenerationTests {
         await video.waitUntilLoading()
         let generation = player.playbackGeneration
 
-        audio.onError?("Previous audio engine failed")
+        audio.onError?(.preparation("Previous audio engine failed"))
 
         #expect(video.loadedURL == videoURL)
         #expect(video.playCallCount == 0)
@@ -203,7 +234,7 @@ struct PlayerPlaybackGenerationTests {
         #expect(video.playCallCount == 1)
         #expect(player.isPlaying)
         #expect(player.playbackGeneration == generation)
-        audio.onError?("Another delayed audio engine failure")
+        audio.onError?(.playback("Another delayed audio engine failure"))
         #expect(player.isPlaying)
         #expect(player.errorMessage == nil)
         #expect(player.playbackGeneration == generation)
@@ -232,6 +263,7 @@ private final class DelayedVideoLoadService: VideoPlaybackControlling {
     var currentTime: TimeInterval = 0
     var duration: TimeInterval = 30
     var onFinished: (() -> Void)?
+    var onError: (@MainActor (String) -> Void)?
     var onFormatLoaded: (@MainActor (MediaFormatInfo) -> Void)?
     private(set) var loadedURL: URL?
     private(set) var playCallCount = 0

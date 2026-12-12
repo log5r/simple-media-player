@@ -3,6 +3,12 @@ import Foundation
 
 typealias PlaybackFinishDelivery = @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
 
+nonisolated enum AudioPlaybackFailure: Equatable, Sendable {
+    /// A cancelled preparation also leaves no playable file, but needs no alert.
+    case preparation(String?)
+    case playback(String)
+}
+
 @MainActor
 protocol MediaURLResolving: AnyObject {
     func resolvedURL(for item: MediaItem) -> URL?
@@ -13,7 +19,7 @@ protocol AudioPlaybackControlling: AnyObject {
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
     var onFinished: (@MainActor () -> Void)? { get set }
-    var onError: (@MainActor (String) -> Void)? { get set }
+    var onError: (@MainActor (AudioPlaybackFailure) -> Void)? { get set }
     var onFormatLoaded: (@MainActor (_ duration: TimeInterval, _ formatInfo: MediaFormatInfo) -> Void)? { get set }
 
     func setVolume(_ volume: Float)
@@ -36,6 +42,7 @@ protocol VideoPlaybackControlling: AnyObject {
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
     var onFinished: (() -> Void)? { get set }
+    var onError: (@MainActor (String) -> Void)? { get set }
     var onFormatLoaded: (@MainActor (MediaFormatInfo) -> Void)? { get set }
 
     func load(url: URL) async

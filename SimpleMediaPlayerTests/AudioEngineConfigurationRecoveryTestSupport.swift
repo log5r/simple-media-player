@@ -11,7 +11,7 @@ final class ConfigurationRecoveryFixture {
     let probe = ConfigurationRecoveryProbe()
     private(set) var loadCount = 0
     private(set) var finishCount = 0
-    private(set) var errors: [String] = []
+    private(set) var errors: [AudioPlaybackFailure] = []
 
     init(seconds: Int = 5) async throws {
         source = try PitchProcessingSource(

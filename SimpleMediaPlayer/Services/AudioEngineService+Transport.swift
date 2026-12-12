@@ -144,16 +144,15 @@ nonisolated extension AudioEngineService {
                 readableFile.release()
                 throw error
             }
-        } catch is CancellationError {
-            controlQueue.async {
-                guard generation == self.loadGeneration, self.isActiveLoad(requestID) else { return }
-                self.finishPreparationWithoutAudio()
-            }
         } catch {
+            let message = error is CancellationError ? nil : error.localizedDescription
             controlQueue.async {
                 guard generation == self.loadGeneration, self.isActiveLoad(requestID) else { return }
                 self.finishPreparationWithoutAudio()
-                self.reportError(error, for: requestID)
+                Task { @MainActor in
+                    guard self.isActiveLoad(requestID) else { return }
+                    self.onError?(.preparation(message))
+                }
             }
         }
     }
