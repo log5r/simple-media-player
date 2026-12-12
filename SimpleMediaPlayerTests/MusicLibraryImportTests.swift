@@ -218,6 +218,7 @@ struct MusicLibraryImportTests {
         #expect(plain.lyricsRaw == "Override lyrics")
         #expect(plain.hasEditedTextMetadata)
         #expect(plain.hasEditedLyrics)
+        #expect(!plain.lyricsEmbeddedInFile)
         #expect(plain.editedTitle == "Override Title")
         #expect(summary == MediaImportSummary(createdCount: 2, duplicateCount: 0, errors: []))
     }

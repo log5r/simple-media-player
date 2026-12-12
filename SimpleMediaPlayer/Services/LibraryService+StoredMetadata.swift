@@ -128,9 +128,10 @@ extension MediaItem {
         hasEditedTextMetadata = true
     }
 
-    func setEditedLyrics(_ lyrics: String?) {
+    func setEditedLyrics(_ lyrics: String?, embeddedInFile: Bool) {
         lyricsRaw = lyrics?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : lyrics
         hasEditedLyrics = true
+        lyricsEmbeddedInFile = embeddedInFile
     }
 }
 

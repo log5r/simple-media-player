@@ -50,6 +50,7 @@ struct MainView: View {
     @State var exportResultPresented = false
     @State var exportResultMessage = ""
     @State var aacVersionExporter = MainView.makeAACVersionExporter()
+    @State var pendingAACLyrics: AACLyricsPrompt.Request?
     @State var aacVersionSourceTitle: String?
     @State var aacVersionResultPresented = false
     @State var aacVersionResultMessage = ""

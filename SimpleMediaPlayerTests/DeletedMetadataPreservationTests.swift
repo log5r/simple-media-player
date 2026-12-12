@@ -30,6 +30,7 @@ struct DeletedMetadataPreservationTests {
         let draft = try await service.editableMetadataDraft(for: item)
 
         #expect(item.lyricsRaw == (lyrics.isEmpty ? nil : lyrics))
+        #expect(item.lyricsEmbeddedInFile == embedInFile)
         #expect(draft.lyrics == lyrics)
         let sourceLyrics = embedInFile ? (lyrics.isEmpty ? nil : lyrics) : "Original embedded lyrics"
         #expect(try ID3TagWriter.readEmbeddedTag(Data(contentsOf: fixture.url))?.lyrics == sourceLyrics)

@@ -29,6 +29,7 @@ final class TransformedTrackExporter {
         let format: TransformedExportFormat
         let pitchSemitones: Int
         let rate: Double
+        let lyricsPolicy: CopyLyricsPolicy
         let exportID: UUID
         let libraryService: LibraryService
         let context: ModelContext
@@ -65,6 +66,7 @@ final class TransformedTrackExporter {
         format: TransformedExportFormat,
         pitchSemitones: Int,
         rate: Double,
+        lyricsPolicy: CopyLyricsPolicy = .inherit,
         libraryService: LibraryService,
         context: ModelContext
     ) async throws -> MediaItem {
@@ -103,6 +105,7 @@ final class TransformedTrackExporter {
                     format: format,
                     pitchSemitones: pitchSemitones,
                     rate: rate,
+                    lyricsPolicy: lyricsPolicy,
                     exportID: exportID,
                     libraryService: libraryService,
                     context: context
@@ -133,9 +136,7 @@ final class TransformedTrackExporter {
     }
 
     private func performExport(_ request: ExportRequest) async throws -> MediaItem {
-        let prepared = try await prepareCopy(
-            item: request.item, title: request.title, libraryService: request.libraryService
-        )
+        let prepared = try await prepareCopy(request)
         try request.libraryService.validateCopySource(request.item, in: request.sourceContext)
         let renderResult = try await render(
             RenderRequest(
@@ -162,13 +163,18 @@ final class TransformedTrackExporter {
         return newItem
     }
 
-    private func prepareCopy(
-        item: MediaItem, title: String, libraryService: LibraryService
-    ) async throws -> PreparedCopy {
+    private func prepareCopy(_ request: ExportRequest) async throws -> PreparedCopy {
+        let item = request.item
         // Only the title replaces source text, so untouched placeholder values remain from the source file.
-        let textDraft = try await libraryService.itemDraftResolvingPlaceholders(for: item, patching: [.title])
-        var snapshot = TransformedTrackSourceSnapshot(item: item)
-        let draft = try await metadataDraft(from: textDraft, for: item, title: title, libraryService: libraryService)
+        var draft = try await request.libraryService.itemDraftResolvingPlaceholders(for: item, patching: [.title])
+        var snapshot = TransformedTrackSourceSnapshot(item: item, lyricsPolicy: request.lyricsPolicy)
+        // Freeze the tag and the library value together before the asynchronous artwork read.
+        draft.lyrics = snapshot.lyricsEmbeddedInFile ? snapshot.lyricsRaw ?? "" : ""
+        draft.editsLyrics = true
+        draft.title = request.title
+        draft.artworkData = try await request.libraryService.libraryArtwork(for: item)
+        try Task.checkCancellation()
+        draft.editsArtwork = true
         snapshot.artworkData = draft.artworkData
         return PreparedCopy(snapshot: snapshot, draft: draft)
     }
@@ -224,20 +230,5 @@ final class TransformedTrackExporter {
                 }
             }
         }
-    }
-
-    private func metadataDraft(
-        from textDraft: MediaMetadataEditDraft,
-        for item: MediaItem,
-        title: String,
-        libraryService: LibraryService
-    ) async throws -> MediaMetadataEditDraft {
-        var draft = textDraft
-        draft.artworkData = try await libraryService.libraryArtwork(for: item)
-        try Task.checkCancellation()
-        draft.title = title
-        draft.editsArtwork = true
-        draft.editsLyrics = true
-        return draft
     }
 }

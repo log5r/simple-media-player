@@ -20,6 +20,8 @@ nonisolated final class MediaItem {
     var lyricsRaw: String?
     // Empty edited values remain authoritative when embedded metadata is read again.
     var hasEditedLyrics: Bool = false
+    // Older stores have no save location, even for some lyrics predating the edit marker.
+    var lyricsEmbeddedInFile: Bool = false
     var hasEditedTextMetadata: Bool = false
     // Stored artwork that could not be written into the file stays authoritative over the file's own.
     var hasEditedArtwork: Bool = false

@@ -151,16 +151,22 @@ extension MainView {
     }
 
     func createAACVersion(of item: MediaItem) {
-        exportAACVersion(of: item)
+        guard item.isInLibrary, !item.isVideo, canCreateAACVersion, pendingAACLyrics == nil else { return }
+        if let lyrics = AppOnlyLyrics(item: item) {
+            pendingAACLyrics = AACLyricsPrompt.Request(item: item, title: item.title, lyrics: lyrics)
+        } else {
+            exportAACVersion(of: item, lyricsPolicy: .inherit)
+        }
     }
 
-    func exportAACVersion(of item: MediaItem) {
-        guard item.isVideo == false, item.isInLibrary, canCreateAACVersion else { return }
+    func exportAACVersion(of item: MediaItem, lyricsPolicy: CopyLyricsPolicy) {
+        guard item.isInLibrary, !item.isVideo, canCreateAACVersion else { return }
 
         let sourceTitle = item.title
         aacVersionSourceTitle = sourceTitle
         Task {
             defer { aacVersionSourceTitle = nil }
+            guard libraryService.isLibraryItemLive(item, in: modelContext) else { return }
 
             do {
                 _ = try await aacVersionExporter.export(
@@ -169,6 +175,7 @@ extension MainView {
                     format: .aac,
                     pitchSemitones: 0,
                     rate: 1,
+                    lyricsPolicy: lyricsPolicy,
                     libraryService: libraryService,
                     context: modelContext
                 )

@@ -37,13 +37,14 @@ extension LibraryService {
             try validateMetadataTarget(reference, item: item, context: context)
         }
 
-        let previousLyrics = (raw: item.lyricsRaw, edited: item.hasEditedLyrics)
-        item.setEditedLyrics(normalizedLyrics)
+        let previousLyrics = (raw: item.lyricsRaw, edited: item.hasEditedLyrics, embedded: item.lyricsEmbeddedInFile)
+        item.setEditedLyrics(normalizedLyrics, embeddedInFile: embedInFile)
         do {
-            try context.save()
+            try saveContext(context)
         } catch {
             item.lyricsRaw = previousLyrics.raw
             item.hasEditedLyrics = previousLyrics.edited
+            item.lyricsEmbeddedInFile = previousLyrics.embedded
             throw error
         }
     }
@@ -122,7 +123,7 @@ extension LibraryService {
             if canWriteMetadata == false { item.hasEditedArtwork = true }
         }
         if draft.editsLyrics {
-            item.setEditedLyrics(draft.lyrics)
+            item.setEditedLyrics(draft.lyrics, embeddedInFile: canWriteMetadata)
         }
     }
 

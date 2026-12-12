@@ -162,11 +162,14 @@ extension LibraryService {
               item.modelContext === context,
               item.lyricsRaw == previousLyrics else { return }
 
+        let wasEmbedded = item.lyricsEmbeddedInFile
         item.lyricsRaw = lyrics
+        item.lyricsEmbeddedInFile = true
         do {
             try context.save()
         } catch {
             item.lyricsRaw = previousLyrics
+            item.lyricsEmbeddedInFile = wasEmbedded
         }
     }
 

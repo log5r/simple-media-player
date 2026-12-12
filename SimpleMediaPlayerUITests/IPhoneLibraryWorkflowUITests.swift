@@ -122,12 +122,22 @@ final class IPhoneLibraryWorkflowUITests: XCTestCase {
         dock.tap()
         let close = app.buttons["phoneDeckClose"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
+        // Waiting for the menu animation can outlast the track and advance the queue.
+        let playPause = app.buttons["phonePlayPause"]
+        XCTAssertEqual(playPause.label, "Pause")
+        playPause.tap()
+        XCTAssertEqual(playPause.label, "Play")
         let createAAC = app.openToolbarOverflowMenu(item: "Create AAC Version")
         XCTAssertTrue(createAAC.isEnabled)
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: createAAC)
         wait(for: [ready], timeout: 5)
         createAAC.tap()
         waitForDisappearance(createAAC)
+        let prompt = app.alerts["Embed lyrics in the AAC file?"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        XCTAssertTrue(prompt.buttons["Embed in File"].exists)
+        prompt.buttons["App Only"].tap()
+        waitForDisappearance(prompt)
         XCTAssertTrue(close.isHittable)
         close.tap()
         waitForDisappearance(close)

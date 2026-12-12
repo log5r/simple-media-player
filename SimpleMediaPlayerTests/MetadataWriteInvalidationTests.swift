@@ -53,6 +53,7 @@ struct MetadataWriteInvalidationTests {
         let saved = try #require(ModelContext(fixture.container).fetch(FetchDescriptor<MediaItem>()).first)
         #expect(saved.lyricsRaw == "New lyrics")
         #expect(saved.hasEditedLyrics)
+        #expect(saved.lyricsEmbeddedInFile)
         #expect(saved.title == (operation == .metadata ? "New title" : MetadataWriteFixture.originalTitle))
         #expect(try ID3TagWriter.readEmbeddedTag(Data(contentsOf: fixture.sourceURL))?.lyrics == saved.lyricsRaw)
         #expect(fixture.gate.finished)

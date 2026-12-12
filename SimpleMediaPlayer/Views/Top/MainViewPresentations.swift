@@ -74,6 +74,7 @@ extension MainView {
                     phoneDeckPresentation.wrappedValue = false
                 }
             )
+            .modifier(aacLyricsPrompt(onDeck: true))
         })
         #else
         withExportPresentations(withImportPresentations(content))
