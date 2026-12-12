@@ -11,23 +11,35 @@ struct MusicLibraryMetadataTests {
             track(path: "/Music/fallback.m4a", title: "Fallback")
         ])
         expectTitle("Exact", snapshot.lookup(url: URL(fileURLWithPath: "/Music/Album/../exact.m4a"), hints: hints()))
-        expectTitle("Fallback", snapshot.lookup(url: URL(fileURLWithPath: "/Imported/copy.m4a"), hints: hints()))
+        let copy = URL(fileURLWithPath: "/Imported/copy.m4a")
+        expectTitle("Fallback", snapshot.lookup(url: copy, hints: hints()))
+        expectTitle("Fallback", snapshot.lookup(url: copy, hints: hints(sortArtist: "", sortAlbum: "")))
     }
 
-    @Test func sortMatchRequiresArtistAlbumAndDurationAndPreservesFirstMatch() {
+    @Test func sortMatchRequiresOneCandidateAfterFilteringByArtistAlbumAndDuration() {
         let snapshot = MusicLibraryMetadataSnapshot(tracks: [
             track(title: "Wrong artist", sortArtist: "Other"),
             track(title: "Wrong album", sortAlbum: "Other"),
             track(title: "Too long", duration: 101),
             track(title: "Nonfinite", duration: .nan),
-            track(title: "First", duration: 100.9),
-            track(title: "Second")
+            track(title: "Unique", duration: 100.9)
         ])
         let url = URL(fileURLWithPath: "/Imported/copy.m4a")
-        expectTitle("First", snapshot.lookup(url: url, hints: hints()))
+        expectTitle("Unique", snapshot.lookup(url: url, hints: hints()))
+        expectTitle(nil, snapshot.lookup(url: url, hints: hints(sortArtist: "Missing")))
         expectTitle(nil, snapshot.lookup(url: url, hints: hints(sortTitle: "")))
         expectTitle(nil, snapshot.lookup(url: url, hints: hints(duration: .infinity)))
-        expectTitle("Wrong artist", snapshot.lookup(url: url, hints: hints(sortArtist: "", sortAlbum: "")))
+        expectTitle(nil, snapshot.lookup(url: url, hints: hints(sortArtist: "")))
+        expectTitle(nil, snapshot.lookup(url: url, hints: hints(sortAlbum: "")))
+    }
+
+    @Test func ambiguousSortMatchesDoNotOverrideAnExactPath() {
+        let snapshot = MusicLibraryMetadataSnapshot(tracks: [
+            track(path: "/Music/other.m4a", title: "Other", duration: 100.9),
+            track(path: "/Music/exact.m4a", title: "Exact")
+        ])
+        expectTitle("Exact", snapshot.lookup(url: URL(fileURLWithPath: "/Music/exact.m4a"), hints: hints()))
+        expectTitle(nil, snapshot.lookup(url: URL(fileURLWithPath: "/Imported/copy.m4a"), hints: hints()))
     }
 
     @Test func thousandConcurrentLookupsShareOneSnapshotAndNextImportRefreshesIt() async {
@@ -169,6 +181,46 @@ struct MusicLibraryMetadataTests {
 
 @MainActor
 struct MusicLibraryMetadataEditingTests {
+    @Test(arguments: [false, true], ["Embedded comment", ""])
+    func ambiguousMusicMatchesKeepFileTagsThroughAACExport(reversed: Bool, comment: String) async throws {
+        let fixture = try MusicLibraryFixture()
+        defer { fixture.remove() }
+        let source = fixture.directory.appendingPathComponent("source.m4a")
+        try writeMusicTestAudio(to: source)
+        try MP4MetadataWriter.write(MediaMetadataEditDraft(
+            title: "Shared title", artist: "", album: "", genre: "", comment: comment
+        ), to: source)
+        let candidates = ["A", "B"].map { name in
+            MusicLibraryMetadataSnapshot.Track(
+                url: fixture.directory.appendingPathComponent("\(name).m4a"),
+                hints: hints(sortTitle: "Shared title", sortArtist: name, sortAlbum: name, duration: 0.1),
+                values: MediaMetadataEmbeddedValues(title: "Recording \(name)", comment: "Private \(name)")
+            )
+        }
+        let snapshot = MusicLibraryMetadataSnapshot(tracks: reversed ? candidates.reversed() : candidates)
+        let service = LibraryService(
+            mediaDirectoryURL: fixture.mediaDirectory,
+            musicMetadataProvider: MusicLibraryMetadataProvider(loadSnapshot: { .loaded(snapshot) })
+        )
+        let result = await service.importFiles(from: [source], into: fixture.context, existingItems: [])
+        #expect(result == MediaImportSummary(createdCount: 1))
+
+        let context = ModelContext(fixture.container)
+        let item = try #require(context.fetch(FetchDescriptor<MediaItem>()).first)
+        let expectedComment = comment.isEmpty ? nil : comment
+        #expect(item.title == "Shared title")
+        #expect(item.comment == expectedComment)
+        let exporter = TransformedTrackExporter(temporaryDirectory: fixture.temporaryDirectory)
+        let copy = try await exporter.export(
+            item: item, title: "AAC", format: .aac, pitchSemitones: 0, rate: 1,
+            libraryService: service, context: context
+        )
+        let file = fixture.mediaDirectory.appendingPathComponent(copy.fileName)
+        let tags = try #require(try MP4MetadataReader.read(from: file))
+        #expect(tags.values.title == "AAC")
+        #expect(tags.values.comment == expectedComment)
+    }
+
     @Test func importSupplementNeverReturnsDuringReopeningOrBulkEditing() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
