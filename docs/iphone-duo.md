@@ -48,7 +48,9 @@ LibraryListUpdates is attached once to the parent above the portrait/landscape b
 
 Layout changes neither recreate PlayerViewModel nor stop or reload playback. Seeking records the item ID and playback generation at gesture start. Stop, switching, reloading the same item, engine reset, and failure invalidate an earlier completion. Pause, resume, and layout changes preserve the generation.
 
-SharedExportSession owns files prepared for sharing. Destroying the activity controller does not delete them. Completion, cancellation, or releasing the session does. If the system ends the presentation, choosing Export again shares the retained output. Presentation IDs reject completion callbacks from an obsolete controller.
+When the device folds, unfolds, or rotates, `SharedExportSession` keeps the temporary files available while the system recreates the same share sheet. The app checks the presentation ID to ignore completion callbacks from an obsolete controller.
+
+Choosing Export… after an interruption cancels the previous share and prepares new files from the current list. Completing, cancelling, or releasing a session deletes its temporary files.
 
 ## Verification
 

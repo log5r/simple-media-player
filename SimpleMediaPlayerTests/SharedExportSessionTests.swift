@@ -4,6 +4,22 @@ import Testing
 
 @MainActor
 struct SharedExportSessionTests {
+    @Test func emptyAlbumDirectoryIsRemovedWithoutPresentingAShareSheet() async throws {
+        let directory = try await Task.detached {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: directory.appendingPathComponent("Album", isDirectory: true), withIntermediateDirectories: true
+            )
+            return directory
+        }.value
+
+        let session = await SharedExportSession.collectFiles(inTemporaryDirectory: directory)
+
+        #expect(session == nil)
+        #expect(!(await exists(directory)))
+    }
+
     @Test func detachingAndRecreatingPresentationPreservesFilesUntilCompletion() async throws {
         let directory = try await makeDirectory()
         let url = directory.appendingPathComponent("export.wav")

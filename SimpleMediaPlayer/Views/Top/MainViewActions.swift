@@ -94,7 +94,7 @@ extension MainView {
 
     private var isSharingExport: Bool {
         #if os(iOS)
-        phoneExportSheet != nil
+        phoneExport.sheet != nil
         #else
         false
         #endif
@@ -119,14 +119,12 @@ extension MainView {
     }
 
     func startExport(_ exportItems: [MediaItem]) {
-        #if os(iOS)
-        if let sharedExportSession, !sharedExportSession.isCompleted {
-            phoneExportSheet = .share(sharedExportSession)
-            return
-        }
-        #endif
         guard canCreateAACVersion else { return }
+        #if os(iOS)
+        guard let preparation = phoneExport.beginExport(for: exportItems, using: libraryService) else { return }
+        #else
         let preparation = libraryService.beginExportPlanPreparation(for: exportItems)
+        #endif
         Task {
             // A cancelled preparation returns nil, so its late plan neither exports nor opens a sheet.
             guard let plan = await libraryService.exportPlan(from: preparation) else { return }
@@ -144,7 +142,7 @@ extension MainView {
                 await exportToFinder(plan: plan, nameOverrides: [:])
             } else {
                 #if os(iOS)
-                phoneExportSheet = .names(plan)
+                phoneExport.sheet = .names(plan)
                 #else
                 pendingExportPlan = plan
                 #endif
@@ -202,20 +200,8 @@ extension MainView {
         let files = plan.resolvedFiles(nameOverrides: nameOverrides)
         let result = await libraryService.export(files: files, to: destinationURL)
         #if os(iOS)
-        let exportedURLs = await Task.detached {
-            let enumerator = FileManager.default.enumerator(
-                at: destinationURL, includingPropertiesForKeys: [.isRegularFileKey]
-            )
-            return (enumerator?.allObjects as? [URL] ?? []).filter {
-                (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
-            }
-        }.value
-        if exportedURLs.isEmpty == false {
-            let session = SharedExportSession(directory: destinationURL, urls: exportedURLs)
-            sharedExportSession = session
-            phoneExportSheet = .share(session)
-        } else {
-            await Task.detached { try? FileManager.default.removeItem(at: destinationURL) }.value
+        if let session = await SharedExportSession.collectFiles(inTemporaryDirectory: destinationURL) {
+            phoneExport.share(session, hasErrors: !result.errors.isEmpty || !plan.preparationErrors.isEmpty)
         }
         #endif
         var messages: [String] = []
@@ -228,8 +214,7 @@ extension MainView {
 
         exportResultMessage = messages.isEmpty ? L10n.string("Export completed.") : messages.joined(separator: "\n")
         #if os(iOS)
-        showsExportErrorsAfterSharing = !result.errors.isEmpty || !plan.preparationErrors.isEmpty
-        exportResultPresented = phoneExportSheet == nil
+        exportResultPresented = phoneExport.sheet == nil
         #else
         exportResultPresented = true
         #endif

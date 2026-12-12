@@ -17,12 +17,12 @@ extension MainView {
             Text(aacVersionResultMessage)
         }
         #if os(iOS)
-        .sheet(item: $phoneExportSheet, onDismiss: finishExportSheet, content: { sheet in
+        .sheet(item: $phoneExport.sheet, onDismiss: finishExportSheet, content: { sheet in
             switch sheet {
             case let .names(plan):
                 exportNamesView(plan)
             case let .share(export):
-                IPhoneShareSheet(export: export, onCompletion: finishSharingExport)
+                IPhoneShareSheet(export: export) { phoneExport.finishSharing($0) }
             }
         })
         #endif
@@ -32,11 +32,4 @@ extension MainView {
         })
         #endif
     }
-    #if os(iOS)
-    func finishSharingExport(_ id: UUID) {
-        guard sharedExportSession?.id == id else { return }
-        sharedExportSession = nil
-        phoneExportSheet = nil
-    }
-    #endif
 }

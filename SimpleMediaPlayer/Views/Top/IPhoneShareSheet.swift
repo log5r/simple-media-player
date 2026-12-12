@@ -16,6 +16,41 @@ enum IPhoneExportSheet: Identifiable {
 
 typealias IPhoneSharedExport = SharedExportSession
 
+@MainActor
+struct IPhoneExportPresentation {
+    var sheet: IPhoneExportSheet?
+    private var session: SharedExportSession?
+    private var hasDeferredErrors = false
+
+    mutating func beginExport(for items: [MediaItem], using service: LibraryService) -> ExportPlanPreparation? {
+        guard sheet == nil else { return nil }
+        // Rebuilding the same sheet keeps its files. An explicit Export starts a new selection,
+        // even if the system dismissed the previous sheet without a completion callback.
+        session?.cancel()
+        session = nil
+        hasDeferredErrors = false
+        return service.beginExportPlanPreparation(for: items)
+    }
+
+    mutating func share(_ export: SharedExportSession, hasErrors: Bool) {
+        session = export
+        hasDeferredErrors = hasErrors
+        sheet = .share(export)
+    }
+
+    mutating func finishSharing(_ id: UUID) {
+        guard session?.id == id else { return }
+        session = nil
+        sheet = nil
+    }
+
+    mutating func takeDeferredErrors() -> Bool {
+        guard session == nil, hasDeferredErrors else { return false }
+        hasDeferredErrors = false
+        return true
+    }
+}
+
 struct IPhoneShareSheet: UIViewControllerRepresentable {
     let export: IPhoneSharedExport
     var onCompletion: (UUID) -> Void = { _ in }
