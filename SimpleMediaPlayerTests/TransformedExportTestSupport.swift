@@ -28,7 +28,7 @@ final class TransformedExportFixture {
         try FileManager.default.createDirectory(at: renderDirectory, withIntermediateDirectories: true)
         sourceURL = mediaDirectory.appendingPathComponent("source.wav")
         try originalData.write(to: sourceURL)
-        let schema = Schema([MediaItem.self, Playlist.self, PlaylistEntry.self])
+        let schema = LibrarySchema.make()
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         container = try ModelContainer(for: schema, configurations: [configuration])
         context = container.mainContext

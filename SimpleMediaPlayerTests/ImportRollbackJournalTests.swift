@@ -20,7 +20,7 @@ struct ImportRollbackJournalTests {
         restorePermissions(of: fixture.mediaDirectory)
         #expect(try fixture.managedFiles().map(\.lastPathComponent) == [fileName(of: entry)])
 
-        await fixture.service.resumePendingFileRemovals().value
+        await fixture.service.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(try fixture.managedFiles().isEmpty)
         #expect(fixture.pendingRemovals().isEmpty)
@@ -60,7 +60,7 @@ struct ImportRollbackJournalTests {
             mediaDirectoryURL: moved, removalJournal: fixture.journal, libraryID: fixture.libraryID
         )
         #expect(relaunched.libraryID == fixture.service.libraryID)
-        await relaunched.resumePendingFileRemovals().value
+        await relaunched.resumePendingFileRemovals(in: fixture.container).value
 
         let remaining = try FileManager.default.contentsOfDirectory(atPath: moved.path)
         #expect(remaining.contains(fileName(of: entry)) == false)
@@ -96,7 +96,7 @@ struct ImportRollbackJournalTests {
         let relaunched = LibraryService(
             mediaDirectoryURL: moved, removalJournal: fixture.journal, libraryID: fixture.libraryID
         )
-        await relaunched.resumePendingFileRemovals().value
+        await relaunched.resumePendingFileRemovals(in: fixture.container).value
 
         #expect(try FileManager.default.contentsOfDirectory(atPath: moved.path).isEmpty)
         #expect(fixture.journal.entries(forLibrary: fixture.libraryID, mediaDirectory: moved).isEmpty)

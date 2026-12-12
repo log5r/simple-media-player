@@ -28,18 +28,17 @@ struct SimpleMediaPlayerApp: App {
         #else
         let libraryService = LibraryService()
         #endif
-        libraryService.resumePendingFileRemovals()
+        // An empty UI-test library cannot establish that the user's files are unreferenced.
+        if !sharedModelContainer.configurations.contains(where: \.isStoredInMemoryOnly) {
+            libraryService.resumePendingFileRemovals(in: sharedModelContainer)
+        }
         MusicLibraryTemporaryFiles.removeLeftoversInBackground()
         _libraryService = State(initialValue: libraryService)
         _player = State(initialValue: PlayerViewModel(libraryService: libraryService))
     }
 
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            MediaItem.self,
-            Playlist.self,
-            PlaylistEntry.self
-        ])
+        let schema = LibrarySchema.make()
         let isMultipleSelectionUITest = ProcessInfo.processInfo.arguments.contains("--ui-testing-multiple-selection")
         #if DEBUG && os(iOS)
         let isPhoneLayoutUITest = ProcessInfo.processInfo.arguments.contains("--ui-testing-phone-layout")

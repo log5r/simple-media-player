@@ -21,6 +21,13 @@ extension MainView {
         _ content: Content, keepsFoldedPortraitVisible: Bool
     ) -> some View {
         withPlatformPresentations(content, keepsFoldedPortraitVisible: keepsFoldedPortraitVisible)
+        .alert("Could not delete from library", isPresented: Binding(
+            get: { deletionErrorMessage != nil }, set: { if !$0 { deletionErrorMessage = nil } }
+        ), presenting: deletionErrorMessage) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { message in
+            Text(message)
+        }
         .sheet(item: $addToPlaylistTarget) { playlist in
             PlaylistAddItemsView(playlist: playlist, items: items) { selectedItems in
                 add(selectedItems, to: playlist)

@@ -18,7 +18,7 @@ struct BookmarkFixture {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         mediaDirectory = directory.appendingPathComponent("Media")
         try FileManager.default.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
-        let schema = Schema([MediaItem.self, Playlist.self, PlaylistEntry.self])
+        let schema = LibrarySchema.make()
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         container = try ModelContainer(for: schema, configurations: [configuration])
         journal = PendingFileRemovalJournal(defaults: try #require(UserDefaults(suiteName: journalSuiteName)))

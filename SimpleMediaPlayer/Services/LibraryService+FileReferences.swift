@@ -13,27 +13,29 @@ extension LibraryService {
         resolveBookmark(reference.bookmarkData, fallbackMediaURL(forFileName: reference.fileName))
     }
 
-    /// Removes the item immediately and its file in the returned background task. The journal entry written
-    /// before the item is deleted lets the next launch finish a removal that termination interrupted.
+    /// Commit the removal request together with the item and playlist changes before touching the file.
     @discardableResult
-    func delete(_ item: MediaItem, from context: ModelContext) -> Task<Void, Never>? {
+    func delete(_ item: MediaItem, from context: ModelContext) throws -> Task<Void, Never>? {
+        guard isLibraryItemLive(item, in: context) else { return nil }
         let itemID = item.id
-        guard deletedItemIDs.contains(itemID) == false else { return nil }
+        // Rollback affects the whole shared context. Save unrelated edits first and leave them pending
+        // if that save itself fails. No suspension between this checkpoint and the deletion save.
+        if context.hasChanges { try saveContext(context) }
         let linkedEntries = FetchDescriptor<PlaylistEntry>(predicate: #Predicate { $0.item?.id == itemID })
-        guard let entries = try? context.fetch(linkedEntries) else { return nil }
+        let entries = try context.fetch(linkedEntries)
+        context.insert(PendingMediaFileRemoval(item: item, libraryID: libraryID))
         // The unidirectional item relationship has no inverse to nullify on deletion.
         for entry in entries { entry.item = nil }
-        let removal = PendingFileRemovalJournal.Entry(
-            id: itemID, bookmarkData: item.bookmarkData, fileName: item.fileName, libraryID: libraryID
-        )
-        deletedItemIDs.insert(itemID)
-        removalJournal.add(removal)
-        deleteLibraryModel(item, from: context)
-        try? context.save()
-        // Managed file names are unique per item, so a late removal cannot reach a newer import.
-        return Task.detached(priority: .utility) { [self] in
-            await FileSystemWorkQueue.run { [self] in removeFile(for: removal) }
+        context.delete(item)
+        do {
+            try saveContext(context)
+        } catch {
+            context.rollback()
+            throw error
         }
+        latestImportInsertion = nil
+        deletedItemIDs.insert(itemID)
+        return processFileRemovals(in: context.container, itemID: itemID)
     }
 
     /// Drops items an import inserted but could not save, so they are not reported as imported, and removes
@@ -41,13 +43,19 @@ extension LibraryService {
     func discardUnsavedImports(
         _ items: [MediaItem], from context: ModelContext, summary: inout MediaImportSummary
     ) {
-        summary.createdCount = 0
-        let removals = items.map { item in
+        // Deletion can save an in-progress batch before its final save. Only pending inserts
+        // belong to this rollback, even if the intervening deletion itself failed.
+        let inserted = Set(context.insertedModelsArray.compactMap { $0 as? MediaItem })
+        let live = items.filter { isLibraryItemLive($0, in: context) }
+        let unsaved = live.filter { inserted.contains($0) }
+        summary.createdCount = live.count - unsaved.count
+        guard !unsaved.isEmpty else { return }
+        let removals = unsaved.map { item in
             PendingFileRemovalJournal.Entry(
                 id: item.id, bookmarkData: item.bookmarkData, fileName: item.fileName, libraryID: libraryID
             )
         }
-        for (item, removal) in zip(items, removals) {
+        for (item, removal) in zip(unsaved, removals) {
             deletedItemIDs.insert(item.id)
             removalJournal.add(removal)
             deleteLibraryModel(item, from: context)
@@ -67,19 +75,44 @@ extension LibraryService {
 
     /// Finishes removals recorded by earlier launches; call once when the app starts.
     @discardableResult
-    func resumePendingFileRemovals() -> Task<Void, Never> {
+    func resumePendingFileRemovals(in container: ModelContainer) -> Task<Void, Never> {
+        processFileRemovals(in: container, itemID: nil)
+    }
+
+    private func processFileRemovals(in container: ModelContainer, itemID: UUID?) -> Task<Void, Never> {
         Task.detached(priority: .utility) { [self] in
             await FileSystemWorkQueue.run { [self] in
-                let mediaDirectory = mediaDirectoryURL()
-                for removal in removalJournal.entries(forLibrary: libraryID, mediaDirectory: mediaDirectory) {
-                    removeFile(for: removal)
+                // Only committed state counts. Never pass the UI context or its models to the worker.
+                let context = ModelContext(container)
+                context.autosaveEnabled = false
+                let library = libraryID
+                var pending = FetchDescriptor<PendingMediaFileRemoval>(
+                    predicate: #Predicate { $0.libraryID == library }
+                )
+                if let itemID {
+                    pending.predicate = #Predicate { $0.libraryID == library && $0.itemID == itemID }
                 }
-                for legacy in removalJournal.legacyEntries(outside: mediaDirectory) {
-                    guard let removal = adoptedLegacyRemoval(legacy, in: mediaDirectory) else { continue }
-                    removalJournal.add(removal)
-                    removeFile(for: removal)
+                guard let requests = try? context.fetch(pending) else { return }
+                for request in requests where finishRemoval(request.entry, checking: context) {
+                    context.delete(request)
                 }
+                // An interrupted or failed acknowledgement just retries an already missing file.
+                if context.hasChanges { try? context.save() }
+                if itemID == nil { resumeJournaledRemovals(in: context) }
             }
+        }
+    }
+
+    private nonisolated func resumeJournaledRemovals(in context: ModelContext) {
+        let mediaDirectory = mediaDirectoryURL()
+        let entries = removalJournal.entries(forLibrary: libraryID, mediaDirectory: mediaDirectory)
+        for removal in entries where finishRemoval(removal, checking: context) {
+            removalJournal.remove(id: removal.id)
+        }
+        for legacy in removalJournal.legacyEntries(outside: mediaDirectory) {
+            guard let removal = adoptedLegacyRemoval(legacy, in: mediaDirectory) else { continue }
+            removalJournal.add(removal)
+            if finishRemoval(removal, checking: context) { removalJournal.remove(id: removal.id) }
         }
     }
 
@@ -101,17 +134,33 @@ extension LibraryService {
         )
     }
 
-    /// Blocks on the file system, so callers run it on `FileSystemWorkQueue`.
-    ///
+    /// Discarded import copies that were never registered have no store reference to check.
+    nonisolated func removeFile(for removal: PendingFileRemovalJournal.Entry) {
+        if finishRemoval(removal, checking: nil) { removalJournal.remove(id: removal.id) }
+    }
+
     /// The file is reached only by its bookmark or by its name in the current media directory. A file whose
     /// bookmark resolves to a path that no longer exists, as after iOS moves the app's container, is removed by
-    /// its name instead. The entry stays journaled unless a file was removed or every location is missing.
-    nonisolated func removeFile(for removal: PendingFileRemovalJournal.Entry) {
+    /// its name instead. Returns true when the request is complete or a live reference cancels it.
+    private nonisolated func finishRemoval(
+        _ removal: PendingFileRemovalJournal.Entry, checking context: ModelContext?
+    ) -> Bool {
         // Earlier-format entries are checked and turned into names when they are selected. An unchecked path
         // could name a file outside the library, so its entry is left for a later launch.
-        guard case let .managed(fileName, _) = removal.location else { return }
+        guard case let .managed(fileName, _) = removal.location else { return false }
         let fallbackURL = fallbackMediaURL(forFileName: fileName)
         let url = resolveBookmark(removal.bookmarkData, fallbackURL)
+        if let context {
+            // Older versions recorded the intent before saving. Cancel it if the item or either
+            // candidate name is still in use. On a read error keep both the file and the request.
+            let itemID = removal.id
+            let resolvedName = url.lastPathComponent
+            let references = FetchDescriptor<MediaItem>(predicate: #Predicate {
+                $0.id == itemID || $0.fileName == fileName || $0.fileName == resolvedName
+            })
+            guard let count = try? context.fetchCount(references) else { return false }
+            if count > 0 { return true }
+        }
         var candidates = [url]
         if url.standardizedFileURL.path != fallbackURL.standardizedFileURL.path {
             candidates.append(fallbackURL)
@@ -121,16 +170,14 @@ extension LibraryService {
         for candidate in candidates {
             switch Self.removeFileAndDerivedEntries(at: candidate, spellings: spellings) {
             case .removed:
-                removalJournal.remove(id: removal.id)
-                return
+                return true
             case .missing:
                 continue
             case .failed:
-                return
+                return false
             }
         }
-        // Every location is already gone.
-        removalJournal.remove(id: removal.id)
+        return true // Every location is already gone.
     }
 
     private enum FileRemovalOutcome { case removed, missing, failed }
@@ -199,7 +246,7 @@ extension LibraryService {
 
     /// Checked after every awaited probe: a deleted item's file can outlive the item until its removal runs.
     func isLibraryItemLive(_ item: MediaItem, in context: ModelContext) -> Bool {
-        deletedItemIDs.contains(item.id) == false && item.isDeleted == false && item.modelContext === context
+        item.modelContext === context && !item.isDeleted && !deletedItemIDs.contains(item.id)
     }
 
     /// Stops waiting when the caller is cancelled; the abandoned probe keeps its `limiter` slot until it

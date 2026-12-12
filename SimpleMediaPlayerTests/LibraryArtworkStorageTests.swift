@@ -207,7 +207,7 @@ struct ArtworkStorageTestDirectory {
     }
 
     func makeContainer() throws -> ModelContainer {
-        let schema = Schema([MediaItem.self, Playlist.self, PlaylistEntry.self])
+        let schema = LibrarySchema.make()
         let configuration = ModelConfiguration(
             schema: schema,
             url: url.appendingPathComponent("library.store"),
