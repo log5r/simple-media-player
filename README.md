@@ -144,13 +144,17 @@ extensions, such as `2E3102B4-4359-4180-A481-C7EAB1DE9E49.mp3`.
 
 ## Code Signing
 
-Simulator builds work out of the box. To build for a physical device, create
-`Configs/Signing.local.xcconfig` (gitignored) with your own Apple Developer
-Team ID:
+Simulator builds work out of the box. If you don't have access to the default
+signing team on macOS, or you're building for a physical iPhone or iPad, set
+your Apple Developer Team ID in `Configs/Signing.local.xcconfig` (gitignored).
 
 ```
 DEVELOPMENT_TEAM = XXXXXXXXXX
 ```
+
+The app, unit tests, and UI tests share this setting in Debug and Release.
+Selecting different teams for individual targets in Xcode can prevent the
+macOS app from loading the test bundle.
 
 ## License
 

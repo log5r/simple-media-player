@@ -111,11 +111,13 @@ iPhone・iPadでは、ライブラリのメニューに **Musicから再生…**
 
 ## コード署名
 
-シミュレーター向けのビルドは、そのまま実行できます。実機向けにビルドするには、Git管理対象外の `Configs/Signing.local.xcconfig` を作成し、自分のApple Developer Team IDを設定してください。
+シミュレーター向けのビルドは、そのまま実行できます。macOSで既定の署名チームを利用できない場合や、iPhone・iPad実機向けにビルドする場合は、Git管理対象外の `Configs/Signing.local.xcconfig` を作成し、自分のApple Developer Team IDを設定してください。
 
 ```
 DEVELOPMENT_TEAM = XXXXXXXXXX
 ```
+
+この設定は、Debug・Releaseともにアプリ、単体テスト、UIテストのすべてに適用されます。Xcodeでターゲットごとに別のチームを指定すると、macOSでアプリがテストバンドルを読み込めなくなることがあります。
 
 ## ライセンス
 

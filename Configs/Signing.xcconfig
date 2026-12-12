@@ -1,4 +1,5 @@
-// Shared signing configuration.
-// Personal settings (e.g. DEVELOPMENT_TEAM) live in Signing.local.xcconfig,
-// which is gitignored. See README for setup.
+// The macOS host app, its embedded frameworks and its tests need the same team.
+DEVELOPMENT_TEAM = 8V3F7N3VG2
+
+// Override the project default for all targets in this gitignored file.
 #include? "Signing.local.xcconfig"
