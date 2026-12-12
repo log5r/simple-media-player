@@ -56,9 +56,7 @@ struct MainView: View {
     @AppStorage("showLyricsPanel") var showLyricsPanel = true
 
     #if os(iOS)
-    @State var phoneExportSheet: IPhoneExportSheet?
-    @State var sharedExportSession: SharedExportSession?
-    @State var showsExportErrorsAfterSharing = false
+    @State var phoneExport = IPhoneExportPresentation()
     @State var isPhoneDeckPresented = false
     @State var showsPortraitLibrary = false
     @State var musicPickerMode: MusicLibraryPickerMode?
@@ -168,7 +166,7 @@ struct MainView: View {
 
     func closeExportNames() {
         #if os(iOS)
-        phoneExportSheet = nil
+        phoneExport.sheet = nil
         #else
         pendingExportPlan = nil
         #endif
@@ -180,9 +178,7 @@ struct MainView: View {
             continueFinderExport(plan: request.plan, nameOverrides: request.names)
         } else {
             #if os(iOS)
-            if sharedExportSession?.isCompleted == false { return }
-            if showsExportErrorsAfterSharing {
-                showsExportErrorsAfterSharing = false
+            if phoneExport.takeDeferredErrors() {
                 exportResultPresented = true
             }
             #endif

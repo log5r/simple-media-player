@@ -15,6 +15,21 @@ final class SharedExportSession: Identifiable {
         self.urls = urls
     }
 
+    /// Takes ownership of this export's temporary directory, including an empty or failed export.
+    static func collectFiles(inTemporaryDirectory directory: URL) async -> SharedExportSession? {
+        let urls = await Task.detached {
+            let enumerator = FileManager.default.enumerator(
+                at: directory, includingPropertiesForKeys: [.isRegularFileKey]
+            )
+            let files = (enumerator?.allObjects as? [URL] ?? []).filter {
+                (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+            }
+            if files.isEmpty { try? FileManager.default.removeItem(at: directory) }
+            return files
+        }.value
+        return urls.isEmpty ? nil : SharedExportSession(directory: directory, urls: urls)
+    }
+
     deinit {
         guard cleanupTask == nil else { return }
         let directory = directory
