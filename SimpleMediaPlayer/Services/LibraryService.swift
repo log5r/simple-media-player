@@ -91,7 +91,7 @@ final class LibraryService {
         artworkProcessor: ArtworkProcessor = ArtworkProcessor(),
         lyricsReader: EmbeddedLyricsReader = EmbeddedLyricsReader(),
         artworkLoader: LibraryArtworkLoader = .shared,
-        editabilityChecker: EmbeddedMetadataEditabilityChecker = EmbeddedMetadataEditabilityChecker(),
+        editabilityChecker: EmbeddedMetadataEditabilityChecker? = nil,
         musicMetadataProvider: MusicLibraryMetadataProvider = MusicLibraryMetadataProvider(),
         resolveBookmark: @escaping @Sendable (Data, URL) -> URL = EmbeddedMetadataEditabilityChecker.resolve,
         removalJournal: PendingFileRemovalJournal = PendingFileRemovalJournal(),
@@ -119,7 +119,7 @@ final class LibraryService {
         self.artworkProcessor = artworkProcessor
         self.lyricsReader = lyricsReader
         self.artworkLoader = artworkLoader
-        self.editabilityChecker = editabilityChecker
+        self.editabilityChecker = editabilityChecker ?? EmbeddedMetadataEditabilityChecker(resolve: resolveBookmark)
         self.musicMetadataProvider = musicMetadataProvider
     }
 }

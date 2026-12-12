@@ -8,9 +8,11 @@ extension LibraryService {
         MediaFileReference(id: item.id, bookmarkData: item.bookmarkData, fileName: item.fileName)
     }
 
-    /// Resolving a bookmark touches the file system, so bulk and UI paths call this from a worker.
+    /// Bulk operations resolve the bookmark and check for a moved copy on the same worker.
     nonisolated func resolvedURL(for reference: MediaFileReference) -> URL {
-        resolveBookmark(reference.bookmarkData, fallbackMediaURL(forFileName: reference.fileName))
+        reference.resolvedURL(
+            fallbackURL: fallbackMediaURL(forFileName: reference.fileName), resolveBookmark: resolveBookmark
+        )
     }
 
     /// Commit the removal request together with the item and playlist changes before touching the file.
