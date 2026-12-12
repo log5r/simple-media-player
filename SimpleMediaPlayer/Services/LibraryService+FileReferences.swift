@@ -42,12 +42,13 @@ extension LibraryService {
 
     /// Drops items an import inserted but could not save, so they are not reported as imported, and removes
     /// their copied files in the background. The journal lets the next launch retry an interrupted removal.
-    func discardUnsavedImports(_ items: [MediaItem], from context: ModelContext) {
+    func discardUnsavedImports(
+        _ items: [MediaItem], from context: ModelContext, copies: ManagedCopyJournal? = nil
+    ) {
         // A save on the shared context can commit part of this batch before the final save.
         let pending = context.insertedModelsArray
         let live = Set(items.filter { isLibraryItemLive($0, in: context) })
         let unsaved = live.intersection(pending.compactMap { $0 as? MediaItem })
-        guard !unsaved.isEmpty else { return }
         // Playlist additions can still be pending too. With no inverse on PlaylistEntry.item,
         // a dangling reference to a discarded insert would prevent the next save.
         for case let entry as PlaylistEntry in pending {
@@ -66,7 +67,8 @@ extension LibraryService {
         }
         Task.detached(priority: .utility) { [self] in
             await FileSystemWorkQueue.run { [self] in
-                for removal in removals { removeFile(for: removal) }
+                for removal in removals { removeFile(for: removal, tracking: copies) }
+                copies?.finish()
             }
         }
     }
@@ -89,6 +91,7 @@ extension LibraryService {
                 // Only committed state counts. Never pass the UI context or its models to the worker.
                 let context = ModelContext(container)
                 context.autosaveEnabled = false
+                if itemID == nil { MediaFileRewriter.removeInterruptedRewrites(in: mediaDirectoryURL()) }
                 let library = libraryID
                 var pending = FetchDescriptor<PendingMediaFileRemoval>(
                     predicate: #Predicate { $0.libraryID == library }
@@ -102,7 +105,10 @@ extension LibraryService {
                 }
                 // An interrupted or failed acknowledgement just retries an already missing file.
                 if context.hasChanges { try? context.save() }
-                if itemID == nil { resumeJournaledRemovals(in: context) }
+                if itemID == nil {
+                    resumeJournaledRemovals(in: context)
+                    ManagedCopyJournal.recover(in: mediaDirectoryURL(), libraryID: library, context: context)
+                }
             }
         }
     }
@@ -140,7 +146,15 @@ extension LibraryService {
 
     /// Discarded import copies that were never registered have no store reference to check.
     nonisolated func removeFile(for removal: PendingFileRemovalJournal.Entry) {
-        if finishRemoval(removal, checking: nil) { removalJournal.remove(id: removal.id) }
+        removeFile(for: removal, tracking: nil)
+    }
+
+    nonisolated func removeFile(for removal: PendingFileRemovalJournal.Entry, tracking copies: ManagedCopyJournal?) {
+        if finishRemoval(removal, checking: nil) {
+            removalJournal.remove(id: removal.id)
+        } else {
+            copies?.keepForRetry()
+        }
     }
 
     /// The file is reached only by its bookmark or by its name in the current media directory. A file whose
@@ -184,14 +198,14 @@ extension LibraryService {
         return true // Every location is already gone.
     }
 
-    private enum FileRemovalOutcome { case removed, missing, failed }
+    nonisolated enum FileRemovalOutcome { case removed, missing, failed }
 
     /// Removes one location of a managed file and the cache entries derived from that location, so when a
     /// stale bookmark sends the removal to a second location, each location's entries go with its own file.
     /// The caches key a file by its path as written, so the entries of each of `spellings` that names the same
     /// file, compared by device and inode rather than by path, are removed too.
-    private nonisolated static func removeFileAndDerivedEntries(
-        at url: URL, spellings: [URL]
+    nonisolated static func removeFileAndDerivedEntries(
+        at url: URL, spellings: [URL], in directory: Int32? = nil
     ) -> FileRemovalOutcome {
         var originals = [url]
         if let identity = fileIdentity(of: url) {
@@ -214,7 +228,13 @@ extension LibraryService {
         })
         let outcome: FileRemovalOutcome
         do {
-            try FileManager.default.removeItem(at: url)
+            if let directory {
+                guard unlinkat(directory, url.lastPathComponent, 0) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            } else {
+                try FileManager.default.removeItem(at: url)
+            }
             outcome = .removed
         } catch {
             // Keep the entries with a file that is still there, so the retry can read their keys again.

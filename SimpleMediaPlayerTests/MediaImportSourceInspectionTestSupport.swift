@@ -120,6 +120,7 @@ struct InspectionFixture {
 
     func managedFiles() throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: mediaDirectory, includingPropertiesForKeys: nil)
+            .filter { !$0.lastPathComponent.hasPrefix(".pending-copies-") }
     }
 }
 

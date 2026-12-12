@@ -19,6 +19,10 @@ nonisolated enum MediaFileRewriter {
     @TaskLocal static var inPlaceWrite: @Sendable (FileHandle, Data) throws -> Void = { handle, data in
         try handle.write(contentsOf: data)
     }
+    /// Test hook for a failed replacement that moves the original to a recovery URL.
+    @TaskLocal static var replaceItem: @Sendable (URL, URL) throws -> Void = { original, replacement in
+        _ = try FileManager.default.replaceItemAt(original, withItemAt: replacement)
+    }
     /// Test hook: false makes `update` always rewrite, so tests can compare both outputs.
     @TaskLocal static var allowsInPlaceEdits = true
     /// The largest FLAC or ID3 tag region a planner rewrites in place, which holds the region in memory twice: the
@@ -204,7 +208,7 @@ nonisolated enum MediaFileRewriter {
         let manager = FileManager.default
         // A sibling directory keeps the replacement on the source volume.
         let temporaryDirectory = url.deletingLastPathComponent()
-            .appendingPathComponent(".metadata-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent(rewritePrefix + UUID().uuidString, isDirectory: true)
         try manager.createDirectory(
             at: temporaryDirectory,
             withIntermediateDirectories: false,
@@ -215,7 +219,7 @@ nonisolated enum MediaFileRewriter {
             if removeTemporaryDirectory { try? manager.removeItem(at: temporaryDirectory) }
         }
 
-        let temporaryURL = temporaryDirectory.appendingPathComponent("replacement")
+        let temporaryURL = temporaryDirectory.appendingPathComponent(replacementName)
         guard manager.createFile(
             atPath: temporaryURL.path,
             contents: nil,
@@ -225,18 +229,24 @@ nonisolated enum MediaFileRewriter {
         }
         let output = try FileHandle(forWritingTo: temporaryURL)
         defer { try? output.close() }
+        let marker = try markRewrite(in: temporaryDirectory, output: output)
+        defer { try? marker.lock.close() }
 
         try write(source, output, fileSize)
         try Task.checkCancellation()
         try output.synchronize()
         try output.close()
         try source.close()
+        // From here on even "replacement" might hold the original. Never hand the directory
+        // to Foundation while the next launch could still reclaim its contents.
+        try manager.removeItem(at: marker.url)
         do {
-            _ = try manager.replaceItemAt(url, withItemAt: temporaryURL)
+            try replaceItem(url, temporaryURL)
         } catch {
             // Foundation can leave the original at a recovery URL after replacement fails.
             if let recoveryURL = (error as NSError).userInfo["NSFileOriginalItemLocationKey"] as? URL,
-               recoveryURL.path.hasPrefix(temporaryDirectory.path + "/") {
+               recoveryURL.resolvingSymlinksInPath().path
+                .hasPrefix(temporaryDirectory.resolvingSymlinksInPath().path + "/") {
                 removeTemporaryDirectory = false
             }
             throw error
@@ -269,5 +279,60 @@ nonisolated enum MediaFileRewriter {
             }
             remaining -= UInt64(count)
         }
+    }
+}
+
+nonisolated extension MediaFileRewriter {
+    private static let rewritePrefix = ".metadata-"
+    private static let replacementName = "replacement"
+
+    /// Before any media bytes are written, identify this particular output. The lock is released
+    /// automatically on exit, so launch cleanup can skip a write already running in another window.
+    private static func markRewrite(in directory: URL, output: FileHandle) throws -> (url: URL, lock: FileHandle) {
+        var info = stat()
+        guard fstat(output.fileDescriptor, &info) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        let url = directory.appendingPathComponent(markerName(for: info), isDirectory: false)
+        let flags = O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK | O_NONBLOCK | O_CLOEXEC
+        let descriptor = open(url.path, flags, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        return (url, FileHandle(fileDescriptor: descriptor, closeOnDealloc: true))
+    }
+
+    private static func markerName(for info: stat) -> String { ".writing-\(info.st_ino)" }
+
+    /// Called on a file system worker at launch. Never sweep unmarked directories: Foundation
+    /// may have left a recovery copy there, including during a rewrite by an older release.
+    static func removeInterruptedRewrites(in mediaDirectory: URL) {
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let media = open(mediaDirectory.path, flags)
+        guard media >= 0 else { return }
+        defer { close(media) }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: mediaDirectory.path)) ?? []
+        for name in names where name.hasPrefix(rewritePrefix) {
+            let suffix = String(name.dropFirst(rewritePrefix.count))
+            guard UUID(uuidString: suffix)?.uuidString == suffix else { continue }
+            // Use the directory descriptor for every child lookup; never follow a substituted symlink.
+            let directory = openat(media, name, flags)
+            guard directory >= 0 else { continue }
+            defer { close(directory) }
+            if removeInterruptedOutput(in: directory) {
+                // Only an empty directory can go. Leave any other files untouched.
+                _ = unlinkat(media, name, AT_REMOVEDIR)
+            }
+        }
+    }
+
+    private static func removeInterruptedOutput(in directory: Int32) -> Bool {
+        var output = stat()
+        guard fstatat(directory, replacementName, &output, AT_SYMLINK_NOFOLLOW) == 0,
+              output.st_mode & S_IFMT == S_IFREG, output.st_nlink == 1 else { return false }
+        let name = markerName(for: output)
+        let marker = openat(directory, name, O_RDONLY | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard marker >= 0 else { return false }
+        defer { close(marker) }
+        var info = stat()
+        guard fstat(marker, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+              info.st_size == 0, unlinkat(directory, replacementName, 0) == 0 else { return false }
+        return unlinkat(directory, name, 0) == 0
     }
 }

@@ -12,12 +12,12 @@ extension LibraryService {
     /// Returns the item with the merged values it was made from, before the fallbacks for missing values.
     func makeMediaItem(
         from sourceURL: URL, importFingerprint sourceFingerprint: MediaImportFingerprint,
-        musicSession: MusicLibraryMetadataSession
+        musicSession: MusicLibraryMetadataSession, copies: ManagedCopyJournal
     ) async throws -> (MediaItem, MediaMetadataEmbeddedValues) {
         let didAccess = sourceURL.startAccessingSecurityScopedResource()
         defer { if didAccess { sourceURL.stopAccessingSecurityScopedResource() } }
         let id = UUID()
-        let copiedURL = try await copyIntoMediaDirectory(sourceURL, id: id)
+        let copiedURL = try await copyIntoMediaDirectory(sourceURL, id: id, copies: copies)
         let fingerprint: MediaImportFingerprint
         let sources: ImportSources
         let importValues: ImportValues
@@ -32,7 +32,7 @@ extension LibraryService {
             importValues = await mergeImportSources(sources, fileURL: sourceURL)
             bookmark = try await bookmarkImportedCopy(copiedURL, isExtended: sources.extended != nil)
         } catch {
-            await discardImportedCopy(named: copiedURL.lastPathComponent, id: id)
+            await discardImportedCopy(named: copiedURL.lastPathComponent, id: id, copies: copies)
             throw error
         }
         let values = importValues.values
@@ -252,19 +252,19 @@ extension LibraryService {
 
     /// Runs on the uncancellable queue: a cancelled bookmark keeps running on the same, possibly slow, volume.
     /// The empty bookmark makes the removal use the file name; a failed removal stays journaled for the next launch.
-    func discardImportedCopy(named fileName: String, id: UUID) async {
+    func discardImportedCopy(named fileName: String, id: UUID, copies: ManagedCopyJournal) async {
         let removal = PendingFileRemovalJournal.Entry(
             id: id, bookmarkData: Data(), fileName: fileName, libraryID: libraryID
         )
         await FileSystemWorkQueue.run { [self] in
             removalJournal.add(removal)
-            removeFile(for: removal)
+            removeFile(for: removal, tracking: copies)
         }
     }
 
     /// The copy stops between blocks once the import is cancelled. A copy that fails or stops can leave part
     /// of the file, which is removed like any discarded copy.
-    private func copyIntoMediaDirectory(_ sourceURL: URL, id: UUID) async throws -> URL {
+    private func copyIntoMediaDirectory(_ sourceURL: URL, id: UUID, copies: ManagedCopyJournal) async throws -> URL {
         try Task.checkCancellation()
         let copyFile = importFileOperations.copyFile
         let stop = FileWorkStopSignal()
@@ -276,9 +276,7 @@ extension LibraryService {
                 return (destination, Result {
                     let directory = destination.deletingLastPathComponent()
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    if FileManager.default.fileExists(atPath: destination.path) {
-                        try FileManager.default.removeItem(at: destination)
-                    }
+                    try copies.record(destination, id: id, libraryID: libraryID)
                     try copyFile(sourceURL, destination) { stop.isRequested }
                     if stop.isRequested { throw CancellationError() }
                     // A cloned symbolic link would keep following changes outside the library.
@@ -294,7 +292,7 @@ extension LibraryService {
         do {
             try result.get()
         } catch {
-            await discardImportedCopy(named: destination.lastPathComponent, id: id)
+            await discardImportedCopy(named: destination.lastPathComponent, id: id, copies: copies)
             throw error
         }
         return destination
