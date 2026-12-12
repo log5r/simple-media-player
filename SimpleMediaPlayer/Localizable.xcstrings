@@ -2465,6 +2465,16 @@
         }
       }
     },
+    "Imported %d files." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d件のファイルを取り込みました。"
+          }
+        }
+      }
+    },
     "Imported %d songs from Music." : {
       "comment" : "Summary of an import from the Music library. The argument is the number of songs added.",
       "localizations" : {
@@ -2472,6 +2482,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Musicから%d曲を取り込みました。"
+          }
+        }
+      }
+    },
+    "Imported 1 file." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1件のファイルを取り込みました。"
           }
         }
       }

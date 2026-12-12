@@ -109,8 +109,8 @@ extension MainView {
             defer {
                 accessedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
             }
-            await libraryService.importFiles(from: urls, into: modelContext, existingItems: items)
-            importErrorPresented = libraryService.lastImportErrors.isEmpty == false
+            let summary = await libraryService.importFiles(from: urls, into: modelContext, existingItems: items)
+            if let message = summary.errorMessage { pendingImportErrors.append(message) }
         }
     }
 

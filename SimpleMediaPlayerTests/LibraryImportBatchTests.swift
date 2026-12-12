@@ -9,9 +9,7 @@ struct LibraryImportBatchTests {
 
     @Test(arguments: Removal.allCases)
     func queryMustContainLatestRegistrationAndCannotReuseBatchAfterRemoval(_ removal: Removal) async throws {
-        let second = ImportRegistrationHold()
-        let third = ImportRegistrationHold()
-        let fourth = ImportRegistrationHold()
+        let (second, third, fourth) = (ImportRegistrationHold(), ImportRegistrationHold(), ImportRegistrationHold())
         let fixture = try InspectionFixture(recorder: ImportOperationRecorder(), beforeImportRegistration: { url in
             if url.lastPathComponent == "second.wav" { await second.hold(url) }
             if url.lastPathComponent == "third.wav" { await third.hold(url) }
@@ -59,9 +57,75 @@ struct LibraryImportBatchTests {
         fourth.release()
         let result = await task.value
         #expect(result.errors.isEmpty)
+        #expect(result.createdCount == 3)
+        #expect(try fixture.savedItemCount() == result.createdCount)
         let finalQuery = try context.fetch(query)
         #expect(service.importBatch(for: finalQuery, in: context) == nil)
         await cleanup?.value
+    }
+
+    @Test(arguments: [true, false])
+    func finalSaveFailureKeepsOnlyCommittedImportsAndPlaylistLinks(savePlaylist: Bool) async throws {
+        let fixture = try InspectionFixture(recorder: ImportOperationRecorder())
+        defer { fixture.remove() }
+        let context = fixture.context
+        context.autosaveEnabled = false
+        let second = ImportRegistrationHold()
+        defer { second.release() }
+        let service = LibraryService(
+            mediaDirectoryURL: fixture.mediaDirectory, removalJournal: fixture.journal, libraryID: fixture.libraryID,
+            saveContext: { _ in throw CocoaError(.fileWriteOutOfSpace) },
+            beforeImportRegistration: { url in
+                if url.lastPathComponent == "second.wav" { await second.hold(url) }
+            }
+        )
+        let sources = try [
+            fixture.makeAudio(named: "first.wav"),
+            fixture.makeAudio(named: "second.wav", amplitude: 0.2)
+        ]
+        let task = Task {
+            defer { second.taskEnded() }
+            return await service.importFiles(from: sources, into: context, existingItems: [])
+        }
+        try #require(await second.waitUntilHeld())
+        let first = try #require(fixture.items().first)
+        let name = first.fileName
+        let playlist = Playlist(name: "During import")
+        context.insert(playlist)
+        context.insert(PlaylistEntry(sortIndex: 0, playlist: playlist, item: first))
+        if savePlaylist { try context.save() }
+        let expected = savePlaylist ? [name] : []
+        try #require(try fixture.savedItemCount() == expected.count)
+        let copies = try fixture.managedFiles()
+        try #require(copies.count == 2)
+        second.release()
+
+        let result = await task.value
+        #expect(result.createdCount == expected.count)
+        let error = L10n.format("Could not save: %@", CocoaError(.fileWriteOutOfSpace).localizedDescription)
+        #expect(result.errors == [error])
+        #expect(result.errorMessage == (savePlaylist ? L10n.string("Imported 1 file.") + "\n" + error : error))
+        #expect(await waitUntilRemoved(copies.filter { !expected.contains($0.lastPathComponent) }))
+        #expect(try fixture.managedFiles().map(\.lastPathComponent) == expected)
+        #expect(try fixture.items().map(\.fileName) == expected)
+        #expect(playlist.orderedItems.map(\.fileName) == expected)
+        #expect(try fixture.savedItemCount() == expected.count)
+
+        // A pending reference to the discarded insert used to make this save fail as well.
+        try context.save()
+        let reloaded = ModelContext(fixture.container)
+        #expect(try reloaded.fetch(FetchDescriptor<MediaItem>()).map(\.fileName) == expected)
+        #expect(try reloaded.fetch(FetchDescriptor<Playlist>()).map(\.name) == ["During import"])
+        let entries = try reloaded.fetch(FetchDescriptor<PlaylistEntry>())
+        #expect(entries.count == expected.count)
+        #expect(entries.compactMap { $0.item?.fileName } == expected)
+    }
+
+    @Test func importWarningReportsSavedFilesWithoutCountingDuplicatesOrErrorsAsFiles() {
+        let warnings = ["Metadata", "File"]
+        let result = MediaImportSummary(createdCount: 3, duplicateCount: 1, errors: warnings)
+        #expect(result.errorMessage == L10n.format("Imported %d files.", 3) + "\nMetadata\nFile")
+        #expect(MediaImportSummary(createdCount: 3).errorMessage == nil)
     }
 
     @Test func failedDeletionDuringImportProtectsCheckpointedTrackWhenFinalSaveFails() async throws {
@@ -115,8 +179,7 @@ struct LibraryImportBatchTests {
         case .delete:
             return try fixture.service.delete(item, from: fixture.context)
         case .discardUnsaved:
-            var summary = MediaImportSummary()
-            fixture.service.discardUnsavedImports([item], from: fixture.context, summary: &summary)
+            fixture.service.discardUnsavedImports([item], from: fixture.context)
             return nil
         }
     }
