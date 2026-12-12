@@ -1,6 +1,8 @@
 import AVFoundation
 import Foundation
 
+typealias PlaybackFinishDelivery = @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
+
 @MainActor
 protocol MediaURLResolving: AnyObject {
     func resolvedURL(for item: MediaItem) -> URL?

@@ -6,13 +6,19 @@ import Synchronization
 @MainActor
 @Observable
 final class VideoPlayerService {
+    private struct PlaybackRequest {
+        let id: UUID
+        let endObserver: NSObjectProtocol
+        var reachedEnd = false
+    }
+
     let player = AVPlayer()
     private let analyzer: SpectrumAnalyzer
-    private var endObserver: NSObjectProtocol?
+    private let deliverFinishNotification: PlaybackFinishDelivery
+    private var playbackRequest: PlaybackRequest?
     private var audioTapProcessor: VideoAudioTapProcessor?
     private var equalizerSettings = EqualizerSettings.flat
     private var loadGeneration = 0
-    private var playbackRequested = false
     private var seekGeneration = 0
     private var seekPending = false
 
@@ -24,17 +30,22 @@ final class VideoPlayerService {
     var onFinished: (() -> Void)?
     var onFormatLoaded: (@MainActor (MediaFormatInfo) -> Void)?
 
-    init(analyzer: SpectrumAnalyzer) {
+    init(
+        analyzer: SpectrumAnalyzer,
+        deliverFinishNotification: @escaping PlaybackFinishDelivery = { notification in
+            Task { @MainActor in notification() }
+        }
+    ) {
         self.analyzer = analyzer
+        self.deliverFinishNotification = deliverFinishNotification
     }
 
     func load(url: URL) async {
         loadGeneration += 1
-        playbackRequested = false
+        pause()
+        duration = 0
         seekPending = false
         seekGeneration &+= 1
-        audioTapProcessor?.state.setActive(false)
-        player.pause()
         let generation = loadGeneration
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
@@ -45,31 +56,56 @@ final class VideoPlayerService {
         let loadedDuration = (try? await asset.load(.duration).seconds) ?? 0
         guard generation == loadGeneration else { return }
         duration = loadedDuration.isFinite && loadedDuration > 0 ? loadedDuration : 0
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-        }
-        endObserver = NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.didPlayToEndTimeNotification,
-            object: item,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.onFinished?()
-            }
-        }
         let formatInfo = await Self.formatInfo(for: asset, url: url, duration: duration)
         guard generation == loadGeneration else { return }
         onFormatLoaded?(formatInfo)
     }
 
+    // A seek or resume keeps the same item. Give each playback a new observer so even
+    // a notification already awaiting delivery on the main actor retains its original request.
+    private func observePlaybackEnd() {
+        invalidatePlaybackRequest()
+        guard let item = player.currentItem else { return }
+        let itemID = ObjectIdentifier(item)
+        let generation = loadGeneration
+        let requestID = UUID()
+        let observer = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.receivedEnd(of: itemID, generation: generation, requestID: requestID)
+            }
+        }
+        playbackRequest = PlaybackRequest(id: requestID, endObserver: observer)
+    }
+
+    private func receivedEnd(of itemID: ObjectIdentifier, generation: Int, requestID: UUID) {
+        guard playbackRequest?.id == requestID else { return }
+        playbackRequest?.reachedEnd = true
+        deliverFinishNotification { [weak self] in
+            guard let self, playbackRequest?.id == requestID, loadGeneration == generation,
+                  let current = player.currentItem, ObjectIdentifier(current) == itemID else { return }
+            invalidatePlaybackRequest()
+            onFinished?()
+        }
+    }
+
+    private func invalidatePlaybackRequest() {
+        guard let request = playbackRequest else { return }
+        playbackRequest = nil
+        NotificationCenter.default.removeObserver(request.endObserver)
+    }
+
     func play() {
-        playbackRequested = true
+        observePlaybackEnd()
         audioTapProcessor?.state.setActive(!seekPending)
         player.play()
     }
 
     func pause() {
-        playbackRequested = false
+        invalidatePlaybackRequest()
         audioTapProcessor?.state.setActive(false)
         player.pause()
     }
@@ -93,14 +129,12 @@ final class VideoPlayerService {
         stop()
         player.replaceCurrentItem(with: nil)
         duration = 0
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-            self.endObserver = nil
-        }
         audioTapProcessor = nil
     }
 
     func seek(to time: TimeInterval) {
+        let resumeFromEnd = playbackRequest?.reachedEnd == true
+        if playbackRequest != nil { observePlaybackEnd() }
         let processor = audioTapProcessor
         processor?.state.setActive(false)
         seekGeneration &+= 1
@@ -114,9 +148,12 @@ final class VideoPlayerService {
             Task { @MainActor in
                 guard let self, generation == self.loadGeneration, request == self.seekGeneration else { return }
                 self.seekPending = false
-                processor?.state.setActive(self.playbackRequested)
+                processor?.state.setActive(self.playbackRequest != nil)
             }
         }
+        // AVPlayer has already paused at the end. Restore the requested rate with this
+        // seek, before a later pause or switch can supersede it.
+        if resumeFromEnd { player.play() }
     }
 
     private func audioTapProcessor(for item: AVPlayerItem, asset: AVAsset) async -> VideoAudioTapProcessor? {

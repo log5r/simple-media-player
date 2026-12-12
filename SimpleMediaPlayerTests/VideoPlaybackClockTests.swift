@@ -5,6 +5,106 @@ import Testing
 
 @MainActor
 struct VideoPlaybackClockTests {
+    enum Interruption: CaseIterable { case pause, resume, seek, stop, clear, audio, video, reload }
+
+    @Test(arguments: Interruption.allCases)
+    func delayedEndDoesNotAdvanceTheQueueAfterAnInterveningAction(_ action: Interruption) async throws {
+        let url = try await makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let notifications = HeldFinishNotifications()
+        let service = VideoPlayerService(
+            analyzer: SpectrumAnalyzer(), deliverFinishNotification: { notifications.enqueue($0) }
+        )
+        defer { service.close() }
+        let movie = MediaItem(title: "Movie", duration: 5, isVideo: true, bookmarkData: Data(), fileName: "movie")
+        let next = MediaItem(
+            title: "Next", duration: 5, isVideo: action == .video, bookmarkData: Data(), fileName: "next"
+        )
+        let player = PlayerViewModel(
+            libraryService: FakeMediaURLResolver(urlsByID: [movie.id: url, next.id: url]),
+            audioEngine: FakeAudioEngine(), videoService: service, startsClock: false
+        )
+        player.setVolume(0)
+        let queue = [movie, next]
+        player.play(item: movie, in: queue)
+        await player.pendingPlaybackStart?.value
+        try #require(player.isPlaying)
+        let item = try #require(service.player.currentItem)
+        NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+        try #require(notifications.pendingCount == 1)
+
+        switch action {
+        case .pause: player.pause()
+        case .resume: player.pause(); player.resume()
+        case .seek: player.seek(to: 1)
+        case .stop: player.stop()
+        case .clear: player.clearCurrentItem()
+        case .audio, .video: player.play(item: next, in: queue)
+        case .reload: player.play(item: movie, in: queue)
+        }
+        await player.pendingPlaybackStart?.value
+        let generation = player.playbackGeneration
+        let currentID = player.currentItem?.id
+        notifications.deliverNext()
+        #expect(player.playbackGeneration == generation)
+        #expect(player.currentItem?.id == currentID)
+        #expect(player.isPaused == (action == .pause))
+        if action == .resume || action == .seek {
+            NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+            try #require(notifications.pendingCount == 1)
+            notifications.deliverNext()
+            #expect(player.currentItem?.id == next.id)
+            #expect(player.isPlaying)
+        }
+    }
+
+    @Test func seekingBackBeforeDeliveryOfANaturalEndContinuesPlaying() async throws {
+        let url = try await makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let notifications = HeldFinishNotifications()
+        let service = VideoPlayerService(
+            analyzer: SpectrumAnalyzer(), deliverFinishNotification: { notifications.enqueue($0) }
+        )
+        defer { service.close() }
+        var finishes = 0
+        service.onFinished = { finishes += 1 }
+        service.setVolume(0)
+        await service.load(url: url)
+        service.seek(to: service.duration - 0.3)
+        service.play()
+        try #require(await notifications.enqueued.waitAsync(timeout: .now() + 5) == .success)
+
+        service.seek(to: service.duration - 0.5)
+        notifications.deliverNext()
+        #expect(finishes == 0)
+        try #require(await notifications.enqueued.waitAsync(timeout: .now() + 5) == .success)
+        notifications.deliverNext()
+        #expect(finishes == 1)
+    }
+
+    @Test func repeatedEndForOnePlaybackIsDeliveredOnlyOnce() async throws {
+        let url = try await makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let notifications = HeldFinishNotifications()
+        let service = VideoPlayerService(
+            analyzer: SpectrumAnalyzer(), deliverFinishNotification: { notifications.enqueue($0) }
+        )
+        defer { service.close() }
+        var finishes = 0
+        service.onFinished = { finishes += 1 }
+        service.setVolume(0)
+        await service.load(url: url)
+        service.play()
+        let item = try #require(service.player.currentItem)
+        for _ in 0..<2 {
+            NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+        }
+        try #require(notifications.pendingCount == 2)
+        notifications.deliverNext()
+        notifications.deliverNext()
+        #expect(finishes == 1)
+    }
+
     @Test func unloadedPlayerHasZeroTime() {
         let service = VideoPlayerService(analyzer: SpectrumAnalyzer())
         #expect(service.currentTime == 0)
