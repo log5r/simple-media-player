@@ -50,7 +50,7 @@ extension LibraryService {
             lastImportErrors.append(error.localizedDescription)
             return MediaImportSummary(errors: lastImportErrors)
         }
-        let musicSession = musicMetadataProvider.makeSession()
+        let session = ImportSession(music: musicMetadataProvider.makeSession())
         var createdItems: [MediaItem] = []
 
         files: for (index, url) in urls.enumerated() {
@@ -62,7 +62,7 @@ extension LibraryService {
 
             do {
                 if let item = try await importFile(
-                    from: url, override: overrides[url], in: context, session: musicSession, index: &duplicateIndex
+                    from: url, override: overrides[url], in: context, session: session, index: &duplicateIndex
                 ) {
                     createdItems.append(item)
                 } else {
@@ -79,9 +79,11 @@ extension LibraryService {
 
         do {
             try saveContext(context)
+            await FileSystemWorkQueue.run { [copies = session.copies] in copies.finish() }
         } catch {
+            // Keep the batch locked through cleanup. Some inserts may already have been saved.
             lastImportErrors.append(L10n.format("Could not save: %@", error.localizedDescription))
-            discardUnsavedImports(createdItems, from: context)
+            discardUnsavedImports(createdItems, from: context, copies: session.copies)
         }
         // While importing another file, a playlist save can commit earlier inserts or the user can delete them.
         // Count only this request's remaining items after the final save or cleanup.
@@ -92,7 +94,7 @@ extension LibraryService {
 
     private func importFile(
         from url: URL, override: MediaImportOverride?, in context: ModelContext,
-        session: MusicLibraryMetadataSession, index: inout ImportIndex
+        session: ImportSession, index: inout ImportIndex
     ) async throws -> MediaItem? {
         let fingerprint = try await importFingerprint(for: url)
         // The duplicate checks share the import's limiter: a check left blocked by a cancelled request keeps
@@ -122,12 +124,12 @@ extension LibraryService {
         try Task.checkCancellation()
         guard !isDuplicate, !isMusicDuplicate else { return nil }
         let (item, importedValues) = try await makeMediaItem(
-            from: url, importFingerprint: fingerprint, musicSession: session
+            from: url, importFingerprint: fingerprint, musicSession: session.music, copies: session.copies
         )
         await apply(override, to: item, importedValues: importedValues)
         await beforeImportRegistration(url)
         if Task.isCancelled {
-            await discardImportedCopy(named: item.fileName, id: item.id)
+            await discardImportedCopy(named: item.fileName, id: item.id, copies: session.copies)
             throw CancellationError()
         }
         context.insert(item)
@@ -276,6 +278,11 @@ extension LibraryService {
         }
     }
 
+}
+
+private struct ImportSession {
+    let music: MusicLibraryMetadataSession
+    let copies = ManagedCopyJournal()
 }
 
 @MainActor

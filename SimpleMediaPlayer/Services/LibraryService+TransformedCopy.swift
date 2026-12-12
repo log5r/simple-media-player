@@ -32,7 +32,8 @@ extension LibraryService {
         try Task.checkCancellation()
         try validateTransformedSource(source, in: context)
         let id = UUID()
-        let copiedURL = try await copyTransformedFileIntoMediaDirectory(renderedFileURL, id: id)
+        let copies = ManagedCopyJournal()
+        let copiedURL = try await copyTransformedFileIntoMediaDirectory(renderedFileURL, id: id, copies: copies)
         do {
             let bookmark = try await makeManagedFileBookmark(for: copiedURL)
             // The export may be cancelled, or its source deleted, while the copy and the bookmark run.
@@ -66,10 +67,13 @@ extension LibraryService {
                 deleteLibraryModel(item, from: context)
                 throw error
             }
+            Task.detached(priority: .utility) { copies.finish() }
             return item
         } catch {
             // Awaited on the queue, so the unregistered copy is gone once the caller sees the error.
-            await FileSystemWorkQueue.run(qos: .userInitiated) { try? FileManager.default.removeItem(at: copiedURL) }
+            await FileSystemWorkQueue.run(qos: .userInitiated) {
+                if unlink(copiedURL.path) == 0 || errno == ENOENT { copies.finish() }
+            }
             throw error
         }
     }
@@ -80,21 +84,24 @@ extension LibraryService {
         guard try context.fetchCount(descriptor) > 0 else { throw CancellationError() }
     }
 
-    private nonisolated func copyTransformedFileIntoMediaDirectory(_ sourceURL: URL, id: UUID) async throws -> URL {
+    private nonisolated func copyTransformedFileIntoMediaDirectory(
+        _ sourceURL: URL, id: UUID, copies: ManagedCopyJournal
+    ) async throws -> URL {
         let destination = mediaDirectoryURL(for: sourceURL, id: id)
-        let copyTask = Task.detached(priority: .utility) {
+        let copyTask = Task.detached(priority: .utility) { [libraryID] in
             try Task.checkCancellation()
             let manager = FileManager.default
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             let source = try FileHandle(forReadingFrom: sourceURL)
             defer { try? source.close() }
             let size = try source.seekToEnd()
-            guard manager.createFile(atPath: destination.path, contents: nil) else {
-                throw CocoaError(.fileWriteUnknown)
-            }
+            try copies.record(destination, id: id, libraryID: libraryID)
             var didCopy = false
             defer {
-                if didCopy == false { try? manager.removeItem(at: destination) }
+                if !didCopy, unlink(destination.path) == 0 || errno == ENOENT { copies.finish() }
+            }
+            guard manager.createFile(atPath: destination.path, contents: nil) else {
+                throw CocoaError(.fileWriteUnknown)
             }
             let output = try FileHandle(forWritingTo: destination)
             defer { try? output.close() }

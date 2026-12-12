@@ -60,7 +60,8 @@ final class TransformedExportFixture {
     }
 
     func mediaFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: mediaDirectory.path).sorted()
+        try FileManager.default.contentsOfDirectory(atPath: mediaDirectory.path)
+            .filter { !$0.hasPrefix(".pending-copies-") }.sorted()
     }
 
     func renderedFiles() throws -> [String] {
