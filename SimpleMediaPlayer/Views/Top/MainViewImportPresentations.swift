@@ -11,18 +11,24 @@ extension MainView {
             case let .success(urls):
                 startImport(urls)
             case let .failure(error):
-                libraryService.lastImportErrors = [error.localizedDescription]
-                importErrorPresented = true
+                pendingImportErrors.append(error.localizedDescription)
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
             startImport(urls, retainingSecurityScopedAccess: true)
             return true
         }
-        .alert("Import Error", isPresented: $importErrorPresented) {
+        // Another drop can finish while the previous result is still on screen.
+        .onChange(of: importErrorMessage == nil && !pendingImportErrors.isEmpty, initial: true) { _, ready in
+            guard ready, importErrorMessage == nil, !pendingImportErrors.isEmpty else { return }
+            importErrorMessage = pendingImportErrors.removeFirst()
+        }
+        .alert("Import Error", isPresented: Binding(
+            get: { importErrorMessage != nil }, set: { if !$0 { importErrorMessage = nil } }
+        ), presenting: importErrorMessage) { _ in
             Button("OK", role: .cancel) {}
-        } message: {
-            Text(libraryService.lastImportErrors.joined(separator: "\n"))
+        } message: { message in
+            Text(message)
         }
         .alert("Playback Error", isPresented: Binding(
             get: { player.errorMessage != nil }, set: { if !$0 { player.errorMessage = nil } }

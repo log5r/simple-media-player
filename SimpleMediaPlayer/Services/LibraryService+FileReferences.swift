@@ -42,25 +42,27 @@ extension LibraryService {
 
     /// Drops items an import inserted but could not save, so they are not reported as imported, and removes
     /// their copied files in the background. The journal lets the next launch retry an interrupted removal.
-    func discardUnsavedImports(
-        _ items: [MediaItem], from context: ModelContext, summary: inout MediaImportSummary
-    ) {
-        // Deletion can save an in-progress batch before its final save. Only pending inserts
-        // belong to this rollback, even if the intervening deletion itself failed.
-        let inserted = Set(context.insertedModelsArray.compactMap { $0 as? MediaItem })
-        let live = items.filter { isLibraryItemLive($0, in: context) }
-        let unsaved = live.filter { inserted.contains($0) }
-        summary.createdCount = live.count - unsaved.count
+    func discardUnsavedImports(_ items: [MediaItem], from context: ModelContext) {
+        // A save on the shared context can commit part of this batch before the final save.
+        let pending = context.insertedModelsArray
+        let live = Set(items.filter { isLibraryItemLive($0, in: context) })
+        let unsaved = live.intersection(pending.compactMap { $0 as? MediaItem })
         guard !unsaved.isEmpty else { return }
+        // Playlist additions can still be pending too. With no inverse on PlaylistEntry.item,
+        // a dangling reference to a discarded insert would prevent the next save.
+        for case let entry as PlaylistEntry in pending {
+            guard let item = entry.item, unsaved.contains(item) else { continue }
+            entry.item = nil
+            context.delete(entry)
+        }
         let removals = unsaved.map { item in
-            PendingFileRemovalJournal.Entry(
+            let removal = PendingFileRemovalJournal.Entry(
                 id: item.id, bookmarkData: item.bookmarkData, fileName: item.fileName, libraryID: libraryID
             )
-        }
-        for (item, removal) in zip(unsaved, removals) {
             deletedItemIDs.insert(item.id)
             removalJournal.add(removal)
             deleteLibraryModel(item, from: context)
+            return removal
         }
         Task.detached(priority: .utility) { [self] in
             await FileSystemWorkQueue.run { [self] in

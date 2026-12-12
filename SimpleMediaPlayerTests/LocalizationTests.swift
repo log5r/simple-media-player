@@ -111,6 +111,11 @@ struct LocalizationTests {
     @Test(arguments: ["en", "ja"])
     func musicAnalysisAndImportMessagesPreserveSubstitutedValues(language: String) throws {
         let bundle = try localizedBundle(language)
+        let single = bundle.localizedString(forKey: "Imported 1 file.", value: nil, table: nil)
+        #expect(single == (language == "ja" ? "1件のファイルを取り込みました。" : "Imported 1 file."))
+        let multiple = bundle.localizedString(forKey: "Imported %d files.", value: nil, table: nil)
+        #expect(String(format: multiple, 3) == (language == "ja" ? "3件のファイルを取り込みました。" : "Imported 3 files."))
+
         let pitchFormat = bundle.localizedString(forKey: "Key%+d", value: nil, table: nil)
         #expect(String(format: pitchFormat, 2) == (language == "ja" ? "キー+2" : "Key+2"))
         #expect(String(format: pitchFormat, -2) == (language == "ja" ? "キー-2" : "Key-2"))

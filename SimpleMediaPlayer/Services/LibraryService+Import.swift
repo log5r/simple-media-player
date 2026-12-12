@@ -40,7 +40,6 @@ extension LibraryService {
         var summary = MediaImportSummary()
         defer {
             latestImportInsertion = nil
-            summary.errors = lastImportErrors
             finishImportProgress()
         }
 
@@ -65,7 +64,6 @@ extension LibraryService {
                 if let item = try await importFile(
                     from: url, override: overrides[url], in: context, session: musicSession, index: &duplicateIndex
                 ) {
-                    summary.createdCount += 1
                     createdItems.append(item)
                 } else {
                     summary.duplicateCount += 1
@@ -83,8 +81,11 @@ extension LibraryService {
             try saveContext(context)
         } catch {
             lastImportErrors.append(L10n.format("Could not save: %@", error.localizedDescription))
-            discardUnsavedImports(createdItems, from: context, summary: &summary)
+            discardUnsavedImports(createdItems, from: context)
         }
+        // While importing another file, a playlist save can commit earlier inserts or the user can delete them.
+        // Count only this request's remaining items after the final save or cleanup.
+        summary.createdCount = createdItems.count { isLibraryItemLive($0, in: context) }
         summary.errors = lastImportErrors
         return summary
     }

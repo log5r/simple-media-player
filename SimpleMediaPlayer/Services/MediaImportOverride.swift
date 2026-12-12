@@ -6,6 +6,18 @@ nonisolated struct MediaImportSummary: Sendable, Equatable {
     var createdCount = 0
     var duplicateCount = 0
     var errors: [String] = []
+
+    /// File imports are silent on success. A warning can accompany a saved file, so the
+    /// number of messages does not tell us how many files reached the library.
+    var errorMessage: String? {
+        guard !errors.isEmpty else { return nil }
+        let details = errors.joined(separator: "\n")
+        guard createdCount > 0 else { return details }
+        let saved = createdCount == 1
+            ? L10n.string("Imported 1 file.")
+            : L10n.format("Imported %d files.", createdCount)
+        return saved + "\n" + details
+    }
 }
 
 /// Metadata that outranks a file's embedded tags during import, such as the values of the Music
