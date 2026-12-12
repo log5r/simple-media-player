@@ -100,7 +100,7 @@ struct TransformedExportArtworkReadTests {
         let fixture = try TransformedExportFixture(artworkLoader: LibraryArtworkLoader(read: probe.read))
         defer { fixture.remove() }
         fixture.source.artworkData = artwork
-        fixture.source.lyricsRaw = "Original lyrics"
+        fixture.source.setEditedLyrics("Original lyrics", embeddedInFile: true)
         try fixture.context.save()
         let renderer = ControlledExportRenderer(behavior: .finishImmediately)
         let exporter = TransformedTrackExporter(renderer: renderer, temporaryDirectory: fixture.renderDirectory)
@@ -110,7 +110,7 @@ struct TransformedExportArtworkReadTests {
         try await probe.waitUntilReading()
         #expect(renderer.started == false)
         fixture.source.artist = "Edited Artist"
-        fixture.source.lyricsRaw = "Edited lyrics"
+        fixture.source.setEditedLyrics("Edited lyrics", embeddedInFile: false)
         try fixture.context.save()
         probe.release()
         let copyID = try await task.value
@@ -121,6 +121,7 @@ struct TransformedExportArtworkReadTests {
 
         #expect(copy.artist == "Artist")
         #expect(copy.lyricsRaw == "Original lyrics")
+        #expect(copy.lyricsEmbeddedInFile)
         #expect(embedded.values.artist == "Artist")
         #expect(embedded.lyrics == "Original lyrics")
         #expect(embedded.artworkData == artwork)

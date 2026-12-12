@@ -57,6 +57,7 @@ extension LibraryService {
             fileName: copiedURL.lastPathComponent,
             importFingerprint: fingerprint.value
         )
+        item.lyricsEmbeddedInFile = importValues.lyrics != nil
         return (item, values)
     }
 

@@ -185,7 +185,14 @@ extension LibraryService {
         }
         applyPrimaryValues(values, replacesAll: override.replacesTextFields, to: item)
         applySecondaryValues(values, replacesAll: override.replacesTextFields, to: item)
-        if let lyrics = override.lyrics { item.lyricsRaw = lyrics }
+        if let lyrics = override.lyrics {
+            if override.isEmbeddedInFile {
+                item.lyricsRaw = lyrics
+                item.lyricsEmbeddedInFile = true
+            } else {
+                item.setEditedLyrics(lyrics, embeddedInFile: false)
+            }
+        }
         var storedArtwork = false
         if let artwork = override.artworkData, let thumbnail = await artworkProcessor.thumbnail(from: artwork) {
             item.artworkData = thumbnail
@@ -201,7 +208,6 @@ extension LibraryService {
             if artist == "Unknown Artist" { draft.artist = "Unknown Artist" }
             if album == "Unknown Album" { draft.album = "Unknown Album" }
             item.setEditedTextMetadata(draft)
-            if override.lyrics != nil { item.setEditedLyrics(item.lyricsRaw) }
             item.hasEditedArtwork = storedArtwork
         }
     }

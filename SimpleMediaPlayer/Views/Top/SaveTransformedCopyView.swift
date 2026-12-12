@@ -14,6 +14,7 @@ struct SaveTransformedCopyView: View {
     @State private var exporter = TransformedTrackExporter()
     @State private var exportTask: Task<Void, Never>?
     @State private var selectedFormatRaw = TransformedExportFormat.aac.rawValue
+    @State private var approvedLyrics: AppOnlyLyrics?
 
     init(
         item: MediaItem,
@@ -41,7 +42,7 @@ struct SaveTransformedCopyView: View {
     }
 
     private var canSave: Bool {
-        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        item.isInLibrary && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             && exporter.isExporting == false
             && selectedFormat.isAvailable
     }
@@ -78,9 +79,22 @@ struct SaveTransformedCopyView: View {
             }
             .font(.subheadline)
 
-            Text(L10n.string("Tags other than the title are inherited from the original track."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if item.isInLibrary, let lyrics = AppOnlyLyrics(item: item), selectedFormat.supportsEmbeddedTags {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Embed lyrics in this copy", isOn: Binding(
+                        get: { approvedLyrics == lyrics },
+                        set: { approvedLyrics = $0 ? lyrics : nil }
+                    ))
+                    .disabled(exporter.isExporting)
+                    Text("Anyone you share the file with can read embedded lyrics.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text(L10n.string("Tags other than the title are inherited from the original track."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             if selectedFormat.supportsEmbeddedTags == false {
                 Text(L10n.string("This format keeps tags in the library only; they are not embedded in the file."))
@@ -134,8 +148,15 @@ struct SaveTransformedCopyView: View {
         let exportTitle = title
         let pitchSemitones = player.pitchSemitones
         let playbackRate = player.playbackRate
+        let lyricsPolicy: CopyLyricsPolicy
+        if let lyrics = AppOnlyLyrics(item: item) {
+            lyricsPolicy = approvedLyrics == lyrics ? .embed(lyrics) : .appOnly
+        } else {
+            lyricsPolicy = .inherit
+        }
 
         exportTask = Task {
+            guard libraryService.isLibraryItemLive(item, in: modelContext) else { return }
             do {
                 let newItem = try await exporter.export(
                     item: item,
@@ -143,6 +164,7 @@ struct SaveTransformedCopyView: View {
                     format: format,
                     pitchSemitones: pitchSemitones,
                     rate: playbackRate,
+                    lyricsPolicy: lyricsPolicy,
                     libraryService: libraryService,
                     context: modelContext
                 )

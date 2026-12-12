@@ -22,6 +22,7 @@ struct LazyLyricsLoadingTests {
         #expect(items.enumerated().allSatisfy { $0.offset == 40 || $0.element.lyricsRaw == nil })
         let saved = try ModelContext(fixture.container).fetch(FetchDescriptor<MediaItem>())
         #expect(saved.first { $0.id == items[40].id }?.lyricsRaw == "Discovered lyrics")
+        #expect(saved.first { $0.id == items[40].id }?.lyricsEmbeddedInFile == true)
 
         await fixture.service.refreshMissingLyrics(for: items[40], in: fixture.context)
         #expect(await probe.urls.count == 1)
