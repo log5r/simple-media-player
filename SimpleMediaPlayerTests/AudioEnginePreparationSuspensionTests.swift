@@ -102,8 +102,7 @@ struct AudioEnginePreparationSuspensionTests {
 
         fixture.preparation.complete()
         try await fixture.waitForLoads(2)
-        #expect(await fixture.engine.isEngineRunning)
-        try await waitForCondition { fixture.engine.currentTime > 1.05 }
+        try await fixture.expectPlayback(from: 1)
     }
 
     @Test func anAutoplaySeekKeepsTheEngineReadyWithoutAnExplicitPlay() async throws {
@@ -117,8 +116,44 @@ struct AudioEnginePreparationSuspensionTests {
 
         fixture.preparation.complete()
         try await fixture.waitForLoads(2)
-        #expect(await fixture.engine.isEngineRunning)
-        try await waitForCondition { fixture.engine.currentTime > 1.05 }
+        try await fixture.expectPlayback(from: 1)
+    }
+
+    @Test(arguments: [false, true])
+    func autoplaySeekQueuedBehindPreparationStartsAtLatestTarget(repeated: Bool) async throws {
+        let fixture = try await PreparationSuspensionFixture()
+        defer { fixture.remove() }
+        try await fixture.beginPreparation(play: true)
+        let engine = fixture.engine
+        try await fixture.queueAfterPreparation {
+            if repeated { engine.seek(to: 1, autoPlay: true) }
+            engine.seek(to: 3, autoPlay: true)
+        }
+
+        try await fixture.expectPlayback(from: 3)
+    }
+
+    @Test(arguments: SeekFollowUp.allCases)
+    func laterActionSupersedesAutoplayWithoutLosingPausedPosition(_ action: SeekFollowUp) async throws {
+        let fixture = try await PreparationSuspensionFixture()
+        defer { fixture.remove() }
+        try await fixture.beginPreparation(play: true)
+        let engine = fixture.engine
+        try await fixture.queueAfterPreparation {
+            engine.seek(to: 3, autoPlay: true)
+            switch action {
+            case .pause: engine.pause()
+            case .stop: engine.stop(reset: true)
+            case .load: engine.load(url: fixture.first)
+            case .suspend: engine.suspend()
+            }
+        }
+
+        if action == .load { try await fixture.waitForLoads(2) }
+        _ = await engine.isEngineRunning
+        #expect(engine.stateLock.withLock { engine.displayIsPlaying } == false)
+        #expect(engine.currentTime == (action == .pause ? 3 : 0))
+        #expect(fixture.errors.isEmpty)
     }
 
     @Test(arguments: PreparationInvalidation.allCases)
@@ -181,6 +216,10 @@ nonisolated enum PreparationInvalidation: CaseIterable {
     case suspend
 }
 
+nonisolated enum SeekFollowUp: CaseIterable {
+    case pause, stop, load, suspend
+}
+
 @MainActor
 private final class PreparationSuspensionFixture {
     let first: URL
@@ -219,6 +258,24 @@ private final class PreparationSuspensionFixture {
 
     func waitForLoads(_ count: Int) async throws {
         try await waitForCondition { self.loadedCount == count }
+    }
+
+    func expectPlayback(from target: TimeInterval) async throws {
+        #expect(await engine.isEngineRunning)
+        #expect(engine.stateLock.withLock { engine.displayBaseTime } == target)
+        try await waitForCondition { self.engine.currentTime > target + 0.05 }
+        #expect(errors.isEmpty)
+    }
+
+    func queueAfterPreparation(_ actions: () -> Void) async throws {
+        let task = try #require(await engine.pendingPreparationTask)
+        engine.controlQueue.suspend()
+        defer { engine.controlQueue.resume() }
+        preparation.complete()
+        // The task enqueues acceptPreparedAudio before returning. Keep that block queued
+        // until the UI has published the subsequent transport requests.
+        await task.value
+        actions()
     }
 
     func remove() {

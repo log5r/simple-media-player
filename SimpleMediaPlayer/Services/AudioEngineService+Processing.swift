@@ -85,24 +85,26 @@ nonisolated extension AudioEngineService {
         max(0, timePitch.latency + pitchEffect.latency + outputProtection.latency)
     }
 
-    func performPendingSeek(for requestID: UUID, seekID: UUID? = nil) {
-        stateLock.lock()
-        guard activeLoadID == requestID,
-              let request = pendingSeek,
-              request.loadID == requestID,
-              seekID == nil || request.seekID == seekID else {
-            stateLock.unlock()
-            return
-        }
-        if audioFile != nil { pendingSeek = nil }
-        stateLock.unlock()
-        guard audioFile != nil else {
-            if preparationTask != nil {
-                playWhenReady = request.autoPlay
-                if request.autoPlay == false { suspendAfterTail() }
+    func performPendingSeek(for requestID: UUID, stage: PendingSeek.Stage) {
+        let waitingForAudio = audioFile == nil && preparationTask != nil
+        let request = stateLock.withLock { () -> PendingSeek? in
+            guard activeLoadID == requestID, let request = pendingSeek,
+                  request.loadID == requestID, request.stage == stage else { return nil }
+            // 準備完了側が引き取れるのは、制御キューでシークの再生要求 ID を適用した後だけ。
+            if waitingForAudio {
+                pendingSeek?.stage = .waitingForAudio
+            } else {
+                pendingSeek = nil
             }
+            return request
+        }
+        guard let request else { return }
+        if waitingForAudio {
+            playWhenReady = request.autoPlay
+            if request.autoPlay == false { suspendAfterTail() }
             return
         }
+        guard audioFile != nil else { return }
         playWhenReady = false
         let target = frame(for: request.time)
         seekFrame = target
