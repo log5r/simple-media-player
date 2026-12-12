@@ -13,13 +13,95 @@ struct MetadataReviewRegressionTests {
             trackNumber: "1", comment: "Comment", albumArtist: "Album artist", composer: "Composer",
             discNumber: "1", isCompilation: true, artworkData: Data([1, 2, 3])
         )
-        let edited = MediaMetadataEditPatch(fields: [field], draft: changes).applying(to: original)
+        var edited = MediaMetadataEditPatch(fields: [field], draft: changes).applying(to: original)
+        // The editor binds the values directly and does not preselect the changed fields.
+        edited.textFields = original.textFields
 
         let saving = edited.forSaving(comparedTo: original)
 
         #expect(saving.editsTextMetadata == (field != .artwork))
+        #expect(saving.textFields == (field == .artwork ? [] : [field]))
         #expect(saving.editsArtwork == (field == .artwork))
         #expect(saving.artworkData == edited.artworkData)
+    }
+
+    @Test(arguments: ["mp3", "m4a"], [false, true])
+    func savingTwoEditorDraftsKeepsChangesFromBothWindows(fileExtension: String, clearTitle: Bool) async throws {
+        let fixture = try MetadataReviewFixture(fileExtension: fileExtension)
+        defer { fixture.remove() }
+        let container = try ModelContainer(for: MediaItem.self, configurations: ModelConfiguration(
+            isStoredInMemoryOnly: true
+        ))
+        let context = container.mainContext
+        let service = LibraryService(mediaDirectoryURL: fixture.directory)
+        let item = fixture.item()
+        item.artist = "Original artist"
+        context.insert(item)
+        try context.save()
+        try LibraryService.writeEmbeddedMetadata(MediaMetadataEditDraft(item: item), to: fixture.url)
+        let original = try await service.editableMetadataDraft(for: item)
+        var first = original
+        first.title = clearTitle ? "" : "New title"
+        first.artist = ""
+        first.album = "Unknown Album"
+        var second = original
+        second.comment = "New comment"
+
+        for draft in [first, second] {
+            let save = draft.forSaving(comparedTo: original)
+            try await service.updateEmbeddedMetadata(for: item, draft: save, in: context)
+        }
+
+        let tags = try #require(try fixture.readValues())
+        #expect(tags.title == (clearTitle ? nil : first.title))
+        #expect(tags.artist == nil)
+        #expect(tags.album == first.album)
+        #expect(tags.comment == second.comment)
+        let reloaded = ModelContext(container)
+        let stored = try #require(reloaded.fetch(FetchDescriptor<MediaItem>()).first)
+        #expect(stored.title == (clearTitle ? "source" : first.title))
+        #expect(stored.artist == "Unknown Artist")
+        #expect(stored.album == first.album)
+        #expect(stored.editedTitle == first.title)
+        #expect(stored.editedArtist == "")
+        #expect(stored.editedAlbum == first.album)
+        #expect(stored.comment == second.comment)
+        let reopened = try await service.editableMetadataDraft(for: stored)
+        #expect(reopened.title == first.title)
+        #expect(reopened.artist.isEmpty)
+        #expect(reopened.album == first.album)
+        #expect(reopened.comment == second.comment)
+    }
+
+    @Test func firstCommentEditKeepsSeparateLibraryAndFileValues() async throws {
+        let fixture = try MetadataReviewFixture(fileExtension: "mp3")
+        defer { fixture.remove() }
+        let tags = MediaMetadataEditDraft(title: "File title", artist: "Unknown Artist", album: "", genre: "")
+        try ID3TagWriter.write(tags, to: fixture.url)
+        let container = try ModelContainer(for: MediaItem.self, configurations: ModelConfiguration(
+            isStoredInMemoryOnly: true
+        ))
+        let item = fixture.item()
+        container.mainContext.insert(item)
+        try container.mainContext.save()
+        let service = LibraryService(mediaDirectoryURL: fixture.directory)
+        let original = try await service.editableMetadataDraft(for: item)
+        try #require(original.title == tags.title)
+        var edit = original
+        edit.comment = "Only this field changed"
+        try await service.updateEmbeddedMetadata(
+            for: item, draft: edit.forSaving(comparedTo: original), in: container.mainContext
+        )
+
+        let written = try #require(try fixture.readValues())
+        #expect(written.title == tags.title)
+        #expect(written.artist == tags.artist)
+        #expect(written.album == nil)
+        #expect(written.comment == edit.comment)
+        #expect(item.title == "Library title")
+        #expect(item.editedTitle == item.title)
+        #expect(item.editedArtist == tags.artist)
+        #expect(item.editedAlbum == "")
     }
 
     @Test(arguments: ["mp3", "m4a"], [false, true])

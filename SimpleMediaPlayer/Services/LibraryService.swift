@@ -61,6 +61,7 @@ final class LibraryService {
     /// workers. Kept apart from `importFileLimiter` so a stalled import cannot hold up playback.
     @ObservationIgnored nonisolated let managedFileBookmarkLimiter = FileSystemWorkLimiter(limit: 2)
     @ObservationIgnored var lyricsLoadRequests: [UUID: UUID] = [:]
+    @ObservationIgnored var metadataWrites: [UUID: (limiter: FileSystemWorkLimiter, users: Int)] = [:]
     @ObservationIgnored var importTask: (id: UUID, task: Task<MediaImportSummary, Never>)?
     @ObservationIgnored var latestImportInsertion: (batch: UUID, item: MediaItem)?
     /// Deleted items can stay in import snapshots while their files are removed in the background.

@@ -55,6 +55,19 @@ extension LibraryService {
         in context: ModelContext
     ) async throws {
         let reference = fileReference(for: item)
+        // The file lock ends before MainActor applies the result. Keep saves of the same
+        // item in order through the model save as well, including overlapping bulk edits.
+        let id = reference.id
+        let entry = metadataWrites[id] ?? (limiter: FileSystemWorkLimiter(limit: 1), users: 0)
+        metadataWrites[id] = (entry.limiter, entry.users + 1)
+        defer {
+            metadataWrites[id]?.users -= 1
+            if metadataWrites[id]?.users == 0 { metadataWrites[id] = nil }
+        }
+        try await entry.limiter.acquire()
+        defer { entry.limiter.release() }
+        try Task.checkCancellation()
+        try validateMetadataTarget(reference, item: item, context: context)
         guard let url = resolvedURL(for: item) else {
             if draft.editsArtwork {
                 item.artworkData = draft.artworkData
@@ -145,9 +158,8 @@ extension LibraryService {
                 break
             }
             do {
-                // The writers replace only the patched fields, and unpatched artwork is never written, so the
-                // patch applies to the item's values. The draft's other text values are the ones the item
-                // already shows, which it records again as its edited values.
+                // Only the patched fields are written. Resolve ambiguous placeholders for the
+                // first text edit without loading artwork or the full set of tags.
                 let baseDraft = try await itemDraftResolvingPlaceholders(for: item, patching: patch.fields)
                 let patchedDraft = patch.applying(to: baseDraft)
                 try await updateEmbeddedMetadata(for: item, draft: patchedDraft, in: context)

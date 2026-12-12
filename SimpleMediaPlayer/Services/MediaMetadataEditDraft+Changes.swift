@@ -2,16 +2,26 @@ import Foundation
 
 extension MediaMetadataEditDraft {
     nonisolated func forSaving(comparedTo original: MediaMetadataEditDraft) -> MediaMetadataEditDraft {
-        var draft = self
-        draft.editsTextMetadata = textMetadataValues != original.textMetadataValues
-        return draft
-    }
+        // Another window may have saved a newer value for any field left untouched here.
+        var changes: Set<MediaMetadataEditField> = []
+        func compare<Value: Equatable>(_ field: MediaMetadataEditField, _ keyPath: KeyPath<Self, Value>) {
+            if self[keyPath: keyPath] != original[keyPath: keyPath] { changes.insert(field) }
+        }
+        compare(.title, \.title)
+        compare(.artist, \.artist)
+        compare(.album, \.album)
+        compare(.genre, \.genre)
+        compare(.year, \.year)
+        compare(.trackNumber, \.trackNumber)
+        compare(.comment, \.comment)
+        compare(.albumArtist, \.albumArtist)
+        compare(.composer, \.composer)
+        compare(.discNumber, \.discNumber)
+        compare(.isCompilation, \.isCompilation)
 
-    nonisolated private var textMetadataValues: MediaMetadataEmbeddedValues {
-        MediaMetadataEmbeddedValues(
-            title: title, artist: artist, album: album, genre: genre, year: year,
-            trackNumber: trackNumber, comment: comment, albumArtist: albumArtist,
-            composer: composer, discNumber: discNumber, isCompilation: isCompilation
-        )
+        var draft = self
+        draft.textFields = changes
+        draft.editsTextMetadata = !changes.isEmpty
+        return draft
     }
 }
