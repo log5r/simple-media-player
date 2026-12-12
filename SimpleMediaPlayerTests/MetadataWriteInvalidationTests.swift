@@ -8,6 +8,50 @@ struct MetadataWriteInvalidationTests {
     enum Operation: CaseIterable { case lyrics, metadata }
     enum Invalidation: CaseIterable { case deletion, fileName, bookmark }
 
+    @Test(arguments: [false, true])
+    func overlappingTitleSavesKeepFileAndLibraryInOrder(cancelSecond: Bool) async throws {
+        let fixture = try MetadataWriteFixture()
+        defer { fixture.remove() }
+        let gate = fixture.gate
+        let service = LibraryService(mediaDirectoryURL: fixture.source.directory, metadataWriter: { draft, url in
+            try LibraryService.writeEmbeddedMetadata(draft, to: url)
+            // Pause after releasing the file lock, before the first write can update SwiftData.
+            try gate.holdFirstWrite()
+        })
+        let item = fixture.item
+        let original = try await service.editableMetadataDraft(for: item)
+        func save(_ title: String) async throws {
+            var draft = original
+            draft.title = title
+            let change = draft.forSaving(comparedTo: original)
+            try await service.updateEmbeddedMetadata(for: item, draft: change, in: fixture.context)
+        }
+        let first = Task { try await save("First") }
+        defer { gate.release() }
+        try await gate.waitUntilWriting()
+        let second = Task { try await save("Second") }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while service.metadataWrites[item.id]?.users != 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(service.metadataWrites[item.id]?.users == 2)
+        if cancelSecond {
+            second.cancel()
+            await #expect(throws: CancellationError.self) { try await second.value }
+            #expect(service.metadataWrites[item.id]?.users == 1)
+        }
+        gate.release()
+        try await first.value
+        if !cancelSecond { try await second.value }
+
+        let expected = cancelSecond ? "First" : "Second"
+        #expect(service.metadataWrites.isEmpty)
+        #expect(try ID3TagWriter.readMetadata(from: fixture.sourceURL)?.title == expected)
+        let saved = try #require(ModelContext(fixture.container).fetch(FetchDescriptor<MediaItem>()).first)
+        #expect(saved.title == expected)
+        #expect(saved.editedTitle == expected)
+    }
+
     @Test(arguments: Operation.allCases, Invalidation.allCases)
     func invalidatedStartedWriteCannotApplyItsResult(operation: Operation, invalidation: Invalidation) async throws {
         let fixture = try MetadataWriteFixture()
@@ -115,7 +159,7 @@ private struct MetadataWriteFixture {
     func remove() { source.remove() }
 }
 
-/// Stops after bytes have actually been written, inside the rewriter's exclusive file lock.
+/// Pauses a write inside the file lock or just after the writer returns.
 private nonisolated final class MetadataWriteGate: @unchecked Sendable {
     private let lock = NSLock()
     private let resume = DispatchSemaphore(value: 0)
@@ -126,13 +170,21 @@ private nonisolated final class MetadataWriteGate: @unchecked Sendable {
     func write(_ handle: FileHandle, _ data: Data) throws {
         let midpoint = data.count / 2
         try handle.write(contentsOf: data.prefix(midpoint))
-        lock.withLock { writing = true }
+        try holdFirstWrite()
+        try handle.write(contentsOf: data.dropFirst(midpoint))
+        lock.withLock { didFinish = true }
+    }
+
+    func holdFirstWrite() throws {
+        let first = lock.withLock {
+            defer { writing = true }
+            return !writing
+        }
+        guard first else { return }
         guard resume.wait(timeout: .now() + 10) == .success else {
             Issue.record("The test did not release the started metadata write")
             throw CocoaError(.fileWriteUnknown)
         }
-        try handle.write(contentsOf: data.dropFirst(midpoint))
-        lock.withLock { didFinish = true }
     }
 
     func waitUntilWriting() async throws {

@@ -26,7 +26,7 @@ struct PatchOnlyMetadataWriteTests {
         #expect(written.suffix(audio.count) == audio)
     }
 
-    /// The default draft still replaces every editable frame, as the single-item editor expects.
+    /// A full draft without a field selection still replaces every editable frame.
     @Test(arguments: [UInt8(2), 3, 4])
     func mp3DefaultDraftReplacesEveryTextFrame(version: UInt8) throws {
         let audio = try Data(contentsOf: InPlaceFixture.resource("untagged-mp3", "mp3"))

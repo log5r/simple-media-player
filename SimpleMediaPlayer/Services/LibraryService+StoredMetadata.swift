@@ -9,7 +9,7 @@ extension LibraryService {
     ) -> MediaMetadataEditDraft {
         var draft = original
         if item.hasEditedTextMetadata {
-            // Text writers replace the complete editable field set, including empty values.
+            // After the first text edit the library holds the complete set, including empty values.
             draft = MediaMetadataEditDraft(item: item)
             draft.artworkData = original.artworkData
             draft.lyrics = original.lyrics
@@ -122,9 +122,20 @@ extension MediaItem {
     }
 
     func setEditedTextMetadata(_ draft: MediaMetadataEditDraft) {
-        editedTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        editedArtist = draft.artist.trimmingCharacters(in: .whitespacesAndNewlines)
-        editedAlbum = draft.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Unchanged fields belong to the current item. On the first edit only, the draft
+        // distinguishes literal "Unknown" tags from the placeholders shown for missing values.
+        func record(_ field: MediaMetadataEditField, _ value: String, display: String,
+                    edited: ReferenceWritableKeyPath<MediaItem, String?>, placeholder: String? = nil) {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if draft.writesText(field) {
+                self[keyPath: edited] = trimmed
+            } else if self[keyPath: edited] == nil {
+                self[keyPath: edited] = display == placeholder && trimmed != placeholder ? "" : display
+            }
+        }
+        record(.title, draft.title, display: title, edited: \.editedTitle)
+        record(.artist, draft.artist, display: artist, edited: \.editedArtist, placeholder: "Unknown Artist")
+        record(.album, draft.album, display: album, edited: \.editedAlbum, placeholder: "Unknown Album")
         hasEditedTextMetadata = true
     }
 
