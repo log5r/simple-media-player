@@ -14,7 +14,7 @@ struct SimpleMediaPlayerApp: App {
     @State private var libraryService: LibraryService
     @State private var player: PlayerViewModel
     @State private var isImporterPresented = false
-    @State private var libraryPreparation = LibraryPreparation()
+    @State private var libraryPreparation: LibraryPreparation
     // Read in the App, this is the aggregate of all scenes: background only when every scene is.
     @Environment(\.scenePhase) private var scenePhase
 
@@ -28,69 +28,77 @@ struct SimpleMediaPlayerApp: App {
         #else
         let libraryService = LibraryService()
         #endif
-        // An empty UI-test library cannot establish that the user's files are unreferenced.
-        if !sharedModelContainer.configurations.contains(where: \.isStoredInMemoryOnly) {
-            libraryService.resumePendingFileRemovals(in: sharedModelContainer)
-        }
-        MusicLibraryTemporaryFiles.removeLeftoversInBackground()
+        _libraryPreparation = State(initialValue: LibraryPreparation(open: Self.openLibrary) { container in
+            libraryService.resumePendingFileRemovals(in: container)
+        })
         _libraryService = State(initialValue: libraryService)
         _player = State(initialValue: PlayerViewModel(libraryService: libraryService))
     }
 
-    var sharedModelContainer: ModelContainer = {
-        let schema = LibrarySchema.make()
+    #if DEBUG
+    private static var failNextTestOpen = ProcessInfo.processInfo.arguments.contains("--ui-testing-fail-open-once")
+    #endif
+
+    private static func openLibrary() async throws -> ModelContainer {
         let isMultipleSelectionUITest = ProcessInfo.processInfo.arguments.contains("--ui-testing-multiple-selection")
+        #if DEBUG
+        if isMultipleSelectionUITest && failNextTestOpen {
+            failNextTestOpen = false
+            throw CocoaError(.fileReadNoPermission)
+        }
+        #endif
         #if DEBUG && os(iOS)
         let isPhoneLayoutUITest = ProcessInfo.processInfo.arguments.contains("--ui-testing-phone-layout")
         #else
         let isPhoneLayoutUITest = false
         #endif
-        let modelConfiguration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: isMultipleSelectionUITest || isPhoneLayoutUITest
-        )
-
-        do {
-            let container = try ModelContainer(for: schema, configurations: [modelConfiguration])
-            if isMultipleSelectionUITest {
-                let context = ModelContext(container)
-                let mediaCountArgument = ProcessInfo.processInfo.arguments.first {
-                    $0.hasPrefix("--ui-testing-media-count=")
-                }
-                let requestedMediaCount = mediaCountArgument.flatMap {
-                    Int($0.dropFirst("--ui-testing-media-count=".count))
-                }
-                let mediaCount = max(requestedMediaCount ?? 10, 1)
-
-                for index in 1...mediaCount {
-                    let item = MediaItem(
-                        title: "UI Test Track \(index)",
-                        artist: "UI Test Artist",
-                        album: "UI Test Album",
-                        duration: TimeInterval(index * 10),
-                        isVideo: false,
-                        bookmarkData: Data(),
-                        addedAt: Date(timeIntervalSince1970: TimeInterval(index)),
-                        fileName: "ui-test-\(index).mp3"
-                    )
-                    #if DEBUG
-                    try MetadataEditabilityUITestFixture.prepareSaveFile(for: item, index: index)
-                    #endif
-                    context.insert(item)
-                }
-                if ProcessInfo.processInfo.arguments.contains("--ui-testing-artwork") {
-                    try ArtworkUITestFixture.addArtwork(in: context)
-                }
-                try context.save()
+        let inMemory = isMultipleSelectionUITest || isPhoneLayoutUITest
+        let container = try await FileSystemWorkQueue.run(qos: .userInitiated) {
+            Result {
+                let schema = LibrarySchema.make()
+                let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
+                let container = try ModelContainer(for: schema, configurations: [configuration])
+                if !inMemory { MusicLibraryTemporaryFiles.removeLeftoversInBackground() }
+                return container
             }
-            #if DEBUG && os(iOS)
-            if isPhoneLayoutUITest { try PhoneLayoutUITestFixture.insert(into: container.mainContext) }
-            #endif
-            return container
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+        }.get()
+        if isMultipleSelectionUITest { try insertTestTracks(in: ModelContext(container)) }
+        #if DEBUG && os(iOS)
+        if isPhoneLayoutUITest { try PhoneLayoutUITestFixture.insert(into: container.mainContext) }
+        #endif
+        return container
+    }
+
+    private static func insertTestTracks(in context: ModelContext) throws {
+        let mediaCountArgument = ProcessInfo.processInfo.arguments.first {
+            $0.hasPrefix("--ui-testing-media-count=")
         }
-    }()
+        let requestedMediaCount = mediaCountArgument.flatMap {
+            Int($0.dropFirst("--ui-testing-media-count=".count))
+        }
+        let mediaCount = max(requestedMediaCount ?? 10, 1)
+
+        for index in 1...mediaCount {
+            let item = MediaItem(
+                title: "UI Test Track \(index)",
+                artist: "UI Test Artist",
+                album: "UI Test Album",
+                duration: TimeInterval(index * 10),
+                isVideo: false,
+                bookmarkData: Data(),
+                addedAt: Date(timeIntervalSince1970: TimeInterval(index)),
+                fileName: "ui-test-\(index).mp3"
+            )
+            #if DEBUG
+            try MetadataEditabilityUITestFixture.prepareSaveFile(for: item, index: index)
+            #endif
+            context.insert(item)
+        }
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-artwork") {
+            try ArtworkUITestFixture.addArtwork(in: context)
+        }
+        try context.save()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -102,7 +110,6 @@ struct SimpleMediaPlayerApp: App {
                 )
             }
         }
-        .modelContainer(sharedModelContainer)
         #if os(macOS)
         .defaultSize(width: 1100, height: 720)
         #endif
@@ -117,6 +124,7 @@ struct SimpleMediaPlayerApp: App {
                     isImporterPresented = true
                 }
                 .keyboardShortcut("o", modifiers: .command)
+                .disabled(libraryPreparation.readyContainer == nil)
             }
 
             MediaInfoCommands()
@@ -130,7 +138,6 @@ struct SimpleMediaPlayerApp: App {
                 ArtworkPreviewWindow(itemID: itemID)
             }
         }
-        .modelContainer(sharedModelContainer)
         .defaultSize(width: 640, height: 640)
         .windowResizability(.contentMinSize)
         #endif

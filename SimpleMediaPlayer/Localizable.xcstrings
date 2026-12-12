@@ -872,6 +872,16 @@
         }
       }
     },
+    "Check access to the library and available storage, then try again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリへのアクセス権とストレージの空き容量を確認してから、もう一度お試しください。"
+          }
+        }
+      }
+    },
     "Checking metadata editability…" : {
       "localizations" : {
         "ja" : {
