@@ -29,6 +29,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     let waitForFadeStep: @Sendable (useconds_t) -> Void
     let engineFactory: @Sendable () -> AVAudioEngine
     let preparePlayer: @Sendable (AVAudioPlayerNode, AVAudioFrameCount) -> Void
+    let maximumSegmentFrameCount: AVAudioFrameCount
     typealias IdleSchedule = @Sendable (TimeInterval, DispatchQueue, DispatchWorkItem) -> Void
     typealias FinishDelivery = @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
     let scheduleIdleSuspension: IdleSchedule?
@@ -45,7 +46,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     var preparationTask: Task<Void, Never>?
     var loadGeneration = 0
     var playWhenReady = false
-    var startFrame: AVAudioFramePosition = 0
+    var playbackSegments: AudioPlaybackSegments?
     var seekFrame: AVAudioFramePosition = 0
     var sampleRate: Double = 44_100
     var scheduleGeneration = 0
@@ -82,6 +83,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
         waitForFadeStep: @escaping @Sendable (useconds_t) -> Void = { usleep($0) },
         scheduleIdleSuspension: IdleSchedule? = nil,
         engineFactory: @escaping @Sendable () -> AVAudioEngine = { AVAudioEngine() },
+        maximumSegmentFrameCount: AVAudioFrameCount = .max,
         preparePlayer: @escaping @Sendable (AVAudioPlayerNode, AVAudioFrameCount) -> Void = {
             $0.prepare(withFrameCount: $1)
         },
@@ -94,6 +96,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
         self.waitForFadeStep = waitForFadeStep
         self.scheduleIdleSuspension = scheduleIdleSuspension
         self.engineFactory = engineFactory
+        self.maximumSegmentFrameCount = maximumSegmentFrameCount
         self.preparePlayer = preparePlayer
         self.deliverFinishNotification = deliverFinishNotification
         engine = engineFactory()

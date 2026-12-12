@@ -152,8 +152,7 @@ nonisolated extension AudioEngineService {
         }
     }
 
-    // playAudio() can fail right after schedule(file:from:) queued a segment. Drop that segment so
-    // its completion cannot finish playback and the next play() schedules from seekFrame only once.
+    // If playAudio() fails, discard all queued segments and their callbacks before the next play().
     func startScheduledPlayer() throws {
         do {
             try playerNode.playAudio()
