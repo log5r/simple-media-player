@@ -28,9 +28,11 @@ struct SimpleMediaPlayerApp: App {
         #else
         let libraryService = LibraryService()
         #endif
-        _libraryPreparation = State(initialValue: LibraryPreparation(open: Self.openLibrary) { container in
+        _libraryPreparation = State(initialValue: LibraryPreparation(open: {
+            try await Self.openLibrary(using: libraryService)
+        }, resumeFileRemovals: { container in
             libraryService.resumePendingFileRemovals(in: container)
-        })
+        }))
         _libraryService = State(initialValue: libraryService)
         _player = State(initialValue: PlayerViewModel(libraryService: libraryService))
     }
@@ -39,7 +41,7 @@ struct SimpleMediaPlayerApp: App {
     private static var failNextTestOpen = ProcessInfo.processInfo.arguments.contains("--ui-testing-fail-open-once")
     #endif
 
-    private static func openLibrary() async throws -> ModelContainer {
+    private static func openLibrary(using service: LibraryService) async throws -> ModelContainer {
         let isMultipleSelectionUITest = ProcessInfo.processInfo.arguments.contains("--ui-testing-multiple-selection")
         #if DEBUG
         if isMultipleSelectionUITest && failNextTestOpen {
@@ -58,7 +60,10 @@ struct SimpleMediaPlayerApp: App {
                 let schema = LibrarySchema.make()
                 let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
                 let container = try ModelContainer(for: schema, configurations: [configuration])
-                if !inMemory { MusicLibraryTemporaryFiles.removeLeftoversInBackground() }
+                if !inMemory {
+                    try MetadataBackup.recover(in: service.mediaDirectoryURL(), context: ModelContext(container))
+                    MusicLibraryTemporaryFiles.removeLeftoversInBackground()
+                }
                 return container
             }
         }.get()

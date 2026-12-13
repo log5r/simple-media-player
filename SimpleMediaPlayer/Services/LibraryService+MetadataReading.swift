@@ -141,6 +141,7 @@ extension LibraryService {
 
     func refreshMissingLyrics(for item: MediaItem, in context: ModelContext) async {
         guard Task.isCancelled == false,
+              item.pendingTagBackupID == nil,
               item.isVideo == false,
               item.hasEditedLyrics == false,
               item.lyricsRaw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
@@ -157,6 +158,7 @@ extension LibraryService {
         guard let lyrics = try? await lyricsReader.read(from: url),
               Task.isCancelled == false,
               lyricsLoadRequests[itemID] == requestID,
+              item.pendingTagBackupID == nil,
               item.hasEditedLyrics == false,
               item.isDeleted == false,
               item.modelContext === context,

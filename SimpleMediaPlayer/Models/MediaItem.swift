@@ -29,6 +29,8 @@ nonisolated final class MediaItem {
     var editedTitle: String?
     var editedArtist: String?
     var editedAlbum: String?
+    // Set before writing tags and cleared in the same save as the edited values.
+    var pendingTagBackupID: UUID?
     var bookmarkData: Data
     var artworkID: UUID?
     @Relationship(deleteRule: .cascade)

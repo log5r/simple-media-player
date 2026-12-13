@@ -4,49 +4,11 @@ import SwiftData
 
 extension LibraryService {
     func saveLyrics(_ lyrics: String, for item: MediaItem, embedInFile: Bool, in context: ModelContext) async throws {
-        // A delayed read must not restore lyrics that the user has just removed.
-        lyricsLoadRequests[item.id] = nil
-        let normalizedLyrics = lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : lyrics
-
-        if embedInFile {
-            let reference = fileReference(for: item)
-            guard let url = resolvedURL(for: item) else {
-                throw MediaMetadataEditError.cannotResolveFile
-            }
-            let canWriteMetadata = try await editabilityChecker.canWriteMetadata(to: url)
-            try validateMetadataTarget(reference, item: item, context: context)
-            guard canWriteMetadata else {
-                throw MediaMetadataEditError.unsupportedFileFormat
-            }
-
-            var draft = MediaMetadataEditDraft(item: item)
-            draft.lyrics = normalizedLyrics ?? ""
-            draft.editsTextMetadata = false
-            draft.editsArtwork = false
-            draft.editsLyrics = true
-
-            let didAccess = url.startAccessingSecurityScopedResource()
-            defer {
-                if didAccess { url.stopAccessingSecurityScopedResource() }
-            }
-
-            let writer = metadataWriter
-            try await Task.detached(priority: .utility) {
-                try writer(draft, url)
-            }.value
-            try validateMetadataTarget(reference, item: item, context: context)
-        }
-
-        let previousLyrics = (raw: item.lyricsRaw, edited: item.hasEditedLyrics, embedded: item.lyricsEmbeddedInFile)
-        item.setEditedLyrics(normalizedLyrics, embeddedInFile: embedInFile)
-        do {
-            try saveContext(context)
-        } catch {
-            item.lyricsRaw = previousLyrics.raw
-            item.hasEditedLyrics = previousLyrics.edited
-            item.lyricsEmbeddedInFile = previousLyrics.embedded
-            throw error
-        }
+        var draft = MediaMetadataEditDraft(item: item)
+        draft.lyrics = lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : lyrics
+        draft.editsTextMetadata = false
+        draft.editsLyrics = true
+        try await saveMetadata(draft, for: item, embedInFile: embedInFile, in: context)
     }
 
     func updateEmbeddedMetadata(
@@ -54,10 +16,15 @@ extension LibraryService {
         draft: MediaMetadataEditDraft,
         in context: ModelContext
     ) async throws {
+        try await saveMetadata(draft, for: item, embedInFile: true, in: context)
+    }
+
+    private func saveMetadata(
+        _ draft: MediaMetadataEditDraft, for item: MediaItem, embedInFile: Bool, in context: ModelContext
+    ) async throws {
         let reference = fileReference(for: item)
-        // The file lock ends before MainActor applies the result. Keep saves of the same
-        // item in order through the model save as well, including overlapping bulk edits.
         let id = reference.id
+        // Serialize lyrics and metadata through both the SwiftData save and any file restoration.
         let entry = metadataWrites[id] ?? (limiter: FileSystemWorkLimiter(limit: 1), users: 0)
         metadataWrites[id] = (entry.limiter, entry.users + 1)
         defer {
@@ -68,37 +35,96 @@ extension LibraryService {
         defer { entry.limiter.release() }
         try Task.checkCancellation()
         try validateMetadataTarget(reference, item: item, context: context)
-        guard let url = resolvedURL(for: item) else {
-            if draft.editsArtwork {
-                item.artworkData = draft.artworkData
-                try saveContext(context)
-                return
-            }
-            throw MediaMetadataEditError.cannotResolveFile
+        guard item.pendingTagBackupID == nil else { throw MetadataRecoveryError() }
+        if draft.editsLyrics { lyricsLoadRequests[id] = nil }
+        guard embedInFile else {
+            try saveChanges(in: context) { item.setEditedLyrics(draft.lyrics, embeddedInFile: false) }
+            return
         }
+
+        let url = try await FileSystemWorkQueue.runCancellable { [self] in resolvedURL(for: reference) }
+        try Task.checkCancellation()
+        try validateMetadataTarget(reference, item: item, context: context)
         try await beforeMetadataWrite(url)
         try Task.checkCancellation()
         let canWriteMetadata = try await editabilityChecker.canWriteMetadata(to: url)
         try validateMetadataTarget(reference, item: item, context: context)
-        guard canWriteMetadata || draft.editsArtwork else {
-            throw MediaMetadataEditError.unsupportedFileFormat
+        guard canWriteMetadata else {
+            guard draft.editsArtwork else { throw MediaMetadataEditError.unsupportedFileFormat }
+            try saveChanges(in: context) {
+                applyMetadataValues(draft, to: item, fileURL: url, canWriteMetadata: false)
+            }
+            return
         }
 
         let didAccess = url.startAccessingSecurityScopedResource()
-        defer {
-            if didAccess { url.stopAccessingSecurityScopedResource() }
-        }
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        try await writeAndSave(draft, to: url, reference: reference, item: item, context: context)
+    }
 
-        if canWriteMetadata {
-            let writer = metadataWriter
-            try await Task.detached(priority: .utility) {
-                try writer(draft, url)
-            }.value
+    private func writeAndSave(
+        _ draft: MediaMetadataEditDraft, to url: URL, reference: MediaFileReference,
+        item: MediaItem, context: ModelContext
+    ) async throws {
+        let backup = MetadataBackup(original: url)
+        let stop = FileWorkStopSignal()
+        try await withTaskCancellationHandler {
+            try await FileSystemWorkQueue.run { [self] in
+                Result { try backup.prepare(in: mediaDirectoryURL(), fileName: reference.fileName, stop: stop) }
+            }.get()
+        } onCancel: { stop.request() }
+
+        do {
+            try Task.checkCancellation()
             try validateMetadataTarget(reference, item: item, context: context)
+            try saveChanges(in: context) { item.pendingTagBackupID = backup.id }
+        } catch {
+            await FileSystemWorkQueue.run { backup.discard() }
+            throw error
         }
 
-        applyMetadataValues(draft, to: item, fileURL: url, canWriteMetadata: canWriteMetadata)
-        try saveContext(context)
+        // Once started, finish even on cancellation. A deleted or replaced item no longer owns this write.
+        let writer = metadataWriter
+        let write = await FileSystemWorkQueue.run { Result { try writer(draft, url) } }
+        do {
+            try validateMetadataTarget(reference, item: item, context: context)
+        } catch {
+            if isLibraryItemLive(item, in: context), item.pendingTagBackupID == backup.id {
+                item.pendingTagBackupID = nil
+            }
+            await FileSystemWorkQueue.run { backup.discard() }
+            throw error
+        }
+        do {
+            try write.get()
+            try saveChanges(in: context) {
+                applyMetadataValues(draft, to: item, fileURL: url, canWriteMetadata: true)
+                item.pendingTagBackupID = nil
+            }
+        } catch {
+            let restored = await FileSystemWorkQueue.run { (try? backup.restore()) != nil }
+            guard restored else { throw MetadataRecoveryError() }
+            if isLibraryItemLive(item, in: context), item.pendingTagBackupID == backup.id {
+                item.pendingTagBackupID = nil
+            }
+            throw error
+        }
+        await FileSystemWorkQueue.run { backup.discard() }
+    }
+
+    /// Rollback includes artwork insertions and deletions. Checkpoint unrelated edits first and
+    /// never suspend between that checkpoint and the save, even on the shared UI context.
+    private func saveChanges(in context: ModelContext, _ change: () -> Void) throws {
+        if context.hasChanges { try saveContext(context) }
+        change()
+        do {
+            try saveContext(context)
+        } catch {
+            // SwiftData needs the pending artwork relationship deletion registered before rollback.
+            context.processPendingChanges()
+            context.rollback()
+            throw error
+        }
     }
 
     /// A started file write finishes even after cancellation, but its result belongs only to the captured item.
@@ -173,6 +199,7 @@ extension LibraryService {
                     result.unprocessedCount = items.count - index
                     break
                 }
+                if error is MetadataRecoveryError { result.needsRecovery = true }
                 result.failures.append(
                     BulkMetadataEditFailure(fileName: item.fileName, message: error.localizedDescription)
                 )

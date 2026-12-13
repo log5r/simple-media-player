@@ -1258,6 +1258,16 @@
         }
       }
     },
+    "Could not restore the media file. Reopen the app to retry recovery." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メディアファイルを復元できませんでした。アプリを開き直すと復元を再試行します。"
+          }
+        }
+      }
+    },
     "Could not save playlist: %@" : {
       "localizations" : {
         "ja" : {

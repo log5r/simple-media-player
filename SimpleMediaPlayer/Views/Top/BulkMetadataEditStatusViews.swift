@@ -32,6 +32,11 @@ struct BulkMetadataEditResultSummary: View {
                     .foregroundStyle(.secondary)
             } else {
                 incompleteLabel
+                // Recovery instructions must remain visible even when only the first failures fit.
+                if result.needsRecovery {
+                    Text(MetadataRecoveryError().localizedDescription)
+                        .foregroundStyle(.red)
+                }
                 ForEach(Array(result.failures.prefix(3))) { failure in
                     Text("\(failure.fileName): \(failure.message)")
                         .font(.caption)

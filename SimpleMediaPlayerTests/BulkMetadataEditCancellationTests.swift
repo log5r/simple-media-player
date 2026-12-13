@@ -115,7 +115,10 @@ struct BulkMetadataEditCancellationTests {
     /// A stop that arrives while the first item's save is failing must not hide that failure.
     @Test func aFailureAfterCancellationIsReportedAndTheRemainingFilesStayUntouched() async throws {
         let probe = MetadataDraftReadProbe(blocks: false)
-        let fixture = try BulkEditFixture(fileCount: 3, probe: probe) { _ in
+        let fixture = try BulkEditFixture(fileCount: 3, probe: probe) { context in
+            // Let the pre-write backup checkpoint succeed, then fail the actual metadata save.
+            let items = try context.fetch(FetchDescriptor<MediaItem>())
+            if !items.contains(where: { $0.title == "Bulk title" }) { return try context.save() }
             withUnsafeCurrentTask { $0?.cancel() }
             throw InjectedSaveFailure()
         }
@@ -133,6 +136,8 @@ struct BulkMetadataEditCancellationTests {
 
         #expect(result.updatedCount == 0)
         #expect(result.failedCount == 1)
+        #expect(try Data(contentsOf: fixture.urls[0]) == originals[0])
+        #expect(fixture.items[0].title == "Model title")
         #expect(result.failures.first?.fileName == fixture.urls[0].lastPathComponent)
         #expect(result.unprocessedCount == 2)
         #expect(reports == [BulkMetadataEditProgress(completedCount: 1, totalCount: 3)])

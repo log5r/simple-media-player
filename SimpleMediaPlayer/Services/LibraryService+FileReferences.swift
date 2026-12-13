@@ -86,7 +86,12 @@ extension LibraryService {
     }
 
     private func processFileRemovals(in container: ModelContainer, itemID: UUID?) -> Task<Void, Never> {
-        Task.detached(priority: .utility) { [self] in
+        // A failed metadata save can still be renaming its backup over the managed file.
+        // Deletion is already committed. Remove the bytes only after that writer has finished.
+        let writer = itemID.flatMap { metadataWrites[$0]?.limiter }
+        return Task.detached(priority: .utility) { [self] in
+            do { try await writer?.acquire() } catch { return }
+            defer { writer?.release() }
             await FileSystemWorkQueue.run { [self] in
                 // Only committed state counts. Never pass the UI context or its models to the worker.
                 let context = ModelContext(container)
