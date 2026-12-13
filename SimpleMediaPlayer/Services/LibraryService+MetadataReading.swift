@@ -9,13 +9,12 @@ extension LibraryService {
         for item: MediaItem, includesArtwork: Bool = true
     ) async throws -> MediaMetadataEditDraft {
         try Task.checkCancellation()
+        let target = MediaFileTarget(item)
         var draft = MediaMetadataEditDraft(item: item)
         draft.artworkData = try await libraryArtworkForDraft(of: item, includesArtwork: includesArtwork)
         try Task.checkCancellation()
         let storedArtwork = draft.artworkData
-        guard let url = resolvedURL(for: item) else {
-            return draftPreservingStoredEdits(draft, for: item, storedArtwork: storedArtwork)
-        }
+        let url = try await resolveFile(target, limiter: metadataResolutionLimiter)
 
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
@@ -23,7 +22,7 @@ extension LibraryService {
         }
 
         if let info = try? await ExtendedAudioSource.probeInfo(for: url) {
-            try Task.checkCancellation()
+            try target.validate(in: self)
             return draftPreservingStoredEdits(
                 draftByApplyingExtendedInfo(info, to: draft), for: item, storedArtwork: storedArtwork
             )
@@ -56,7 +55,7 @@ extension LibraryService {
             if let lyrics = embedded.lyrics { draft.lyrics = lyrics }
         }
 
-        try Task.checkCancellation()
+        try target.validate(in: self)
         return draftPreservingStoredEdits(draft, for: item, storedArtwork: storedArtwork)
     }
 
@@ -71,11 +70,8 @@ extension LibraryService {
 
     func loadMediaInfo(for item: MediaItem) async -> MediaInfoDetails {
         let snapshot = MediaInfoItemSnapshot(item: item)
-        let reference = fileReference(for: item)
-        // Callers discard results of superseded requests, so a cancelled load returns no details.
-        guard let url = try? await FileSystemWorkQueue.runCancellable(qos: .userInitiated, { [self] in
-            resolvedURL(for: reference)
-        }) else { return .empty }
+        let target = MediaFileTarget(item)
+        guard let url = try? await resolveFile(target, limiter: metadataResolutionLimiter) else { return .empty }
         return await MediaInfoInspector.loadDetails(for: snapshot, url: url)
     }
 
@@ -145,7 +141,9 @@ extension LibraryService {
               item.isVideo == false,
               item.hasEditedLyrics == false,
               item.lyricsRaw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false,
-              let url = resolvedURL(for: item) else { return }
+              isLibraryItemLive(item, in: context) else { return }
+
+        let target = MediaFileTarget(item)
 
         let itemID = item.id
         let requestID = UUID()
@@ -155,14 +153,13 @@ extension LibraryService {
             if lyricsLoadRequests[itemID] == requestID { lyricsLoadRequests[itemID] = nil }
         }
 
-        guard let lyrics = try? await lyricsReader.read(from: url),
-              Task.isCancelled == false,
-              lyricsLoadRequests[itemID] == requestID,
-              item.pendingTagBackupID == nil,
-              item.hasEditedLyrics == false,
-              item.isDeleted == false,
-              item.modelContext === context,
-              item.lyricsRaw == previousLyrics else { return }
+        func isCurrent() -> Bool {
+            !Task.isCancelled && lyricsLoadRequests[itemID] == requestID && target.isCurrent(in: self)
+                && item.pendingTagBackupID == nil && !item.isVideo && !item.hasEditedLyrics
+                && item.lyricsRaw == previousLyrics
+        }
+        guard let url = try? await resolveFile(target, limiter: metadataResolutionLimiter), isCurrent(),
+              let lyrics = try? await lyricsReader.read(from: url), isCurrent() else { return }
 
         let wasEmbedded = item.lyricsEmbeddedInFile
         item.lyricsRaw = lyrics

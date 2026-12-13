@@ -1911,7 +1911,7 @@ struct PlayerViewModelTests {
     @Test func pausedClockSynchronizesOnceAndResumesWithPlayback() async throws {
         let item = makeMediaItem(id: 1, title: "One", duration: 20)
         let fixture = makePlayerFixture(urlsByID: [item.id: URL(fileURLWithPath: "/tmp/one.mp3")], startsClock: true)
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
         fixture.audio.currentTime = 2
         try await Task.sleep(for: .milliseconds(120))
         #expect(fixture.player.currentTime == 2)
@@ -1941,12 +1941,12 @@ struct PlayerViewModelTests {
         fixture.player.isPlaying = false
     }
 
-    @Test func playAudioLoadsResolvedURLAndUpdatesState() {
+    @Test func playAudioLoadsResolvedURLAndUpdatesState() async {
         let item = makeMediaItem(id: 1, title: "One", duration: 12)
         let url = URL(fileURLWithPath: "/tmp/one.mp3")
         let fixture = makePlayerFixture(urlsByID: [item.id: url])
 
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
 
         #expect(fixture.player.currentItem?.id == item.id)
         #expect(fixture.player.queue.map(\.id) == [item.id])
@@ -1959,11 +1959,11 @@ struct PlayerViewModelTests {
         #expect(fixture.video.closeCallCount == 1)
     }
 
-    @Test func playAudioReportsErrorWhenURLCannotBeResolved() {
+    @Test func playAudioReportsErrorWhenURLCannotBeResolved() async {
         let item = makeMediaItem(id: 1, title: "Missing")
         let fixture = makePlayerFixture()
 
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
 
         #expect(fixture.player.errorMessage == L10n.format("Could not open file: %@", "Missing"))
         #expect(fixture.player.isPlaying == false)
@@ -1971,7 +1971,7 @@ struct PlayerViewModelTests {
         #expect(fixture.audio.playCallCount == 0)
     }
 
-    @Test func nextAdvancesThroughQueueAndStopsAtEnd() {
+    @Test func nextAdvancesThroughQueueAndStopsAtEnd() async {
         let first = makeMediaItem(id: 1, title: "One")
         let second = makeMediaItem(id: 2, title: "Two")
         let firstURL = URL(fileURLWithPath: "/tmp/one.mp3")
@@ -1982,10 +1982,13 @@ struct PlayerViewModelTests {
         ])
 
         fixture.player.play(item: first, in: [first, second])
+        #expect(fixture.player.canPause)
+        await fixture.player.pendingPlaybackStart?.value
         #expect(fixture.player.canSkipToNext)
         #expect(fixture.player.canSkipToPrevious == false)
 
         fixture.player.next()
+        await fixture.player.pendingPlaybackStart?.value
 
         #expect(fixture.player.currentItem?.id == second.id)
         #expect(fixture.player.canSkipToNext == false)
@@ -1999,7 +2002,7 @@ struct PlayerViewModelTests {
         #expect(fixture.audio.stopResets.last == true)
     }
 
-    @Test func previousRestartsCurrentItemAfterThreeSecondsOtherwiseMovesBack() {
+    @Test func previousRestartsCurrentItemAfterThreeSecondsOtherwiseMovesBack() async {
         let first = makeMediaItem(id: 1, title: "One")
         let second = makeMediaItem(id: 2, title: "Two")
         let firstURL = URL(fileURLWithPath: "/tmp/one.mp3")
@@ -2009,7 +2012,7 @@ struct PlayerViewModelTests {
             second.id: secondURL
         ])
 
-        fixture.player.play(item: second, in: [first, second])
+        await fixture.player.playAndWait(item: second, in: [first, second])
         fixture.player.currentTime = 4
 
         fixture.player.previous()
@@ -2020,15 +2023,16 @@ struct PlayerViewModelTests {
 
         fixture.player.currentTime = 1
         fixture.player.previous()
+        await fixture.player.pendingPlaybackStart?.value
 
         #expect(fixture.player.currentItem?.id == first.id)
         #expect(fixture.audio.loadedURLs == [secondURL, firstURL])
     }
 
-    @Test func seekClampsToDurationAndPreservesPlaybackStateInAudioMode() {
+    @Test func seekClampsToDurationAndPreservesPlaybackStateInAudioMode() async {
         let item = makeMediaItem(id: 1, title: "One", duration: 10)
         let fixture = makePlayerFixture(urlsByID: [item.id: URL(fileURLWithPath: "/tmp/one.mp3")])
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
 
         fixture.player.seek(to: -1)
         fixture.player.seek(to: 20)
@@ -2184,9 +2188,7 @@ struct PlayerViewModelTests {
         let fixture = makePlayerFixture(urlsByID: [item.id: url])
         fixture.video.duration = 30
 
-        fixture.player.play(item: item, in: [item])
-        await Task.yield()
-        await Task.yield()
+        await fixture.player.playAndWait(item: item, in: [item])
 
         #expect(fixture.player.currentItem?.id == item.id)
         #expect(fixture.player.isVideoMode)
@@ -2208,8 +2210,7 @@ struct PlayerViewModelTests {
             totalBitrateKbps: 3_200
         )
 
-        fixture.player.play(item: item, in: [item])
-        await Task.yield()
+        await fixture.player.playAndWait(item: item, in: [item])
         fixture.video.onFormatLoaded?(formatInfo)
 
         #expect(fixture.player.formatInfo == formatInfo)
@@ -2219,9 +2220,7 @@ struct PlayerViewModelTests {
         let item = makeMediaItem(id: 1, title: "Movie", duration: 22, isVideo: true, fileName: "movie.mov")
         let fixture = makePlayerFixture(urlsByID: [item.id: URL(fileURLWithPath: "/tmp/movie.mov")])
 
-        fixture.player.play(item: item, in: [item])
-        await Task.yield()
-        await Task.yield()
+        await fixture.player.playAndWait(item: item, in: [item])
 
         fixture.player.pause()
         fixture.player.resume()
@@ -2259,7 +2258,7 @@ struct PlayerViewModelTests {
         #expect(fixture.player.showVideoArea == false)
     }
 
-    @Test func playbackCallbacksUpdateStateAndAdvanceQueue() {
+    @Test func playbackCallbacksUpdateStateAndAdvanceQueue() async {
         let first = makeMediaItem(id: 1, title: "One")
         let second = makeMediaItem(id: 2, title: "Two")
         let formatInfo = MediaFormatInfo(sampleRateHz: 48_000, bitrateKbps: 320)
@@ -2268,13 +2267,14 @@ struct PlayerViewModelTests {
             second.id: URL(fileURLWithPath: "/tmp/two.mp3")
         ])
 
-        fixture.player.play(item: first, in: [first, second])
+        await fixture.player.playAndWait(item: first, in: [first, second])
         fixture.audio.onFormatLoaded?(44, formatInfo)
 
         #expect(fixture.player.duration == 44)
         #expect(fixture.player.formatInfo == formatInfo)
 
         fixture.audio.onFinished?()
+        await fixture.player.pendingPlaybackStart?.value
         #expect(fixture.player.currentItem?.id == second.id)
 
         fixture.audio.onError?(.preparation("decode failed"))
@@ -2756,15 +2756,15 @@ func makePlayerFixture(
 @MainActor
 final class FakeMediaURLResolver: MediaURLResolving {
     var urlsByID: [UUID: URL]
-    var resolvedItemIDs: [UUID] = []
-
     init(urlsByID: [UUID: URL]) {
         self.urlsByID = urlsByID
     }
 
-    func resolvedURL(for item: MediaItem) -> URL? {
-        resolvedItemIDs.append(item.id)
-        return urlsByID[item.id]
+    func playbackURL(for target: MediaFileTarget) async throws -> URL {
+        guard let url = urlsByID[target.reference.id] else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return url
     }
 }
 

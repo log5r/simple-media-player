@@ -36,9 +36,8 @@ extension PlayerViewModel {
 
     func synchronizePlaybackClock() {
         // After a load failure the clock holds the retry position, including any new seek.
-        guard !needsReload, isPlaying || currentItem != nil else { return }
+        guard !needsReload, pendingMediaLoad == nil, isPlaying || currentItem != nil else { return }
         if isVideoMode {
-            guard pendingVideoLoad == nil else { return }
             currentTime = videoService.currentTime
             if duration <= 0, videoService.duration > 0 { duration = videoService.duration }
         } else {

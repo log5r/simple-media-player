@@ -66,8 +66,9 @@ struct PlaybackClockObservationTests {
         #expect(player.elapsedSeconds == 1)
     }
 
-    @Test func previousAvailabilityOnlyChangesAtTheRestartBoundary() {
+    @Test func previousAvailabilityOnlyChangesAtTheRestartBoundary() async {
         let fixture = playingFixture()
+        await fixture.player.pendingPlaybackStart?.value
         let player = fixture.player
         let changes = observe { _ = player.canPlayPrevious }
 
@@ -90,8 +91,9 @@ struct PlaybackClockObservationTests {
         #expect(fixture.audio.seekRequests.last?.time == 0)
     }
 
-    @Test func clockPollingDoesNotRepublishUnchangedTimeOrKnownDuration() {
+    @Test func clockPollingDoesNotRepublishUnchangedTimeOrKnownDuration() async {
         let fixture = playingFixture()
+        await fixture.player.pendingPlaybackStart?.value
         let player = fixture.player
         let changes = observe { _ = (player.currentTime, player.duration) }
 
@@ -105,8 +107,9 @@ struct PlaybackClockObservationTests {
         #expect(player.duration == 30)
     }
 
-    @Test func unknownDurationIsLoadedOnce() {
+    @Test func unknownDurationIsLoadedOnce() async {
         let fixture = playingFixture()
+        await fixture.player.pendingPlaybackStart?.value
         fixture.player.duration = 0
         fixture.audio.duration = 50
         fixture.player.synchronizePlaybackClock()
@@ -118,8 +121,9 @@ struct PlaybackClockObservationTests {
         #expect(fixture.player.duration == 50)
     }
 
-    @Test func pauseSeekStopAndReloadKeepCoarseClockStateInSync() {
+    @Test func pauseSeekStopAndReloadKeepCoarseClockStateInSync() async {
         let fixture = playingFixture()
+        await fixture.player.pendingPlaybackStart?.value
         let player = fixture.player
         let item = player.currentItem!
         player.seek(to: 9.5)
@@ -145,8 +149,9 @@ struct PlaybackClockObservationTests {
         #expect(!player.canPlayPrevious)
     }
 
-    @Test func precedingQueueItemEnablesPreviousBeforeThreeSeconds() {
+    @Test func precedingQueueItemEnablesPreviousBeforeThreeSeconds() async {
         let fixture = playingFixture()
+        await fixture.player.pendingPlaybackStart?.value
         let first = fixture.player.currentItem!
         let second = MediaItem(
             title: "Second", duration: 30, isVideo: false, bookmarkData: Data([1]), fileName: "2.mp3"

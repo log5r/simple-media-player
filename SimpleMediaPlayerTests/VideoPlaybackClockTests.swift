@@ -75,8 +75,7 @@ struct VideoPlaybackClockTests {
         )
         player.setVolume(0)
         let queue = [movie, next]
-        player.play(item: movie, in: queue)
-        await player.pendingPlaybackStart?.value
+        await player.playAndWait(item: movie, in: queue)
         try #require(player.isPlaying)
         let item = try #require(service.player.currentItem)
         let name = failed ? AVPlayerItem.failedToPlayToEndTimeNotification : AVPlayerItem.didPlayToEndTimeNotification
@@ -107,6 +106,7 @@ struct VideoPlaybackClockTests {
             try #require(notifications.pendingCount == 1)
             notifications.deliverNext()
             #expect(player.currentItem?.id == next.id)
+            await player.pendingPlaybackStart?.value
             #expect(player.isPlaying)
         }
     }

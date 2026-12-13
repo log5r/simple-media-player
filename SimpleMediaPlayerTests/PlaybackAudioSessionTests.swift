@@ -96,6 +96,21 @@ struct PlaybackAudioSessionTests {
         #expect(fixture.activation.calls == 1)
     }
 
+    @Test func replacedFileCannotStartAfterSessionActivation() async throws {
+        let fixture = AudioSessionPlayerFixture()
+        fixture.play()
+        defer { fixture.activation.finish() }
+        let pending = try #require(fixture.player.pendingPlaybackStart)
+        try await fixture.activation.waitUntilStarted()
+        await fixture.player.pendingMediaLoad?.value
+        #expect(fixture.audio.loadedURLs.count == 1)
+        fixture.item.bookmarkData = Data([1])
+        fixture.activation.finish()
+        await pending.value
+        #expect(fixture.playCount == 0)
+        #expect(fixture.player.currentItem == nil)
+    }
+
     @Test func activationFailureCanBeRetried() async throws {
         let fixture = AudioSessionPlayerFixture()
         fixture.play()

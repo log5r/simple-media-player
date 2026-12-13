@@ -16,7 +16,7 @@ struct PlayerPlaybackGenerationTests {
         let fixture = makePlayerFixture(urlsByID: [movie.id: movieURL, next.id: nextURL])
         let player = fixture.player
         player.play(item: movie, in: [movie])
-        let oldLoad = try #require(player.pendingVideoLoad)
+        let oldLoad = try #require(player.pendingMediaLoad)
 
         // Keep the main actor until the first selection has been superseded.
         switch action {
@@ -39,7 +39,7 @@ struct PlayerPlaybackGenerationTests {
         let fixture = makePlayerFixture(urlsByID: [movie.id: URL(fileURLWithPath: "/tmp/movie.mov")])
         let player = fixture.player
         player.play(item: movie, in: [movie])
-        let load = try #require(player.pendingVideoLoad)
+        let load = try #require(player.pendingMediaLoad)
         player.pause()
         player.seek(to: 5)
         player.seek(to: 12)
@@ -60,11 +60,9 @@ struct PlayerPlaybackGenerationTests {
         let movie = makeItem(title: "Movie", isVideo: true)
         let fixture = makePlayerFixture(urlsByID: [movie.id: URL(fileURLWithPath: "/tmp/movie.mov")])
         let player = fixture.player
-        player.play(item: movie, in: [movie])
-        await player.pendingPlaybackStart?.value
+        await player.playAndWait(item: movie, in: [movie])
         let previousFormat = try #require(fixture.video.onFormatLoaded)
-        player.play(item: movie, in: [movie])
-        await player.pendingPlaybackStart?.value
+        await player.playAndWait(item: movie, in: [movie])
         let currentFormat = MediaFormatInfo(sampleRateHz: 48_000, bitrateKbps: 192)
         fixture.video.onFormatLoaded?(currentFormat)
         previousFormat(MediaFormatInfo(sampleRateHz: 44_100, bitrateKbps: 128))
@@ -104,15 +102,15 @@ struct PlayerPlaybackGenerationTests {
         #expect(player.errorMessage == nil)
     }
 
-    @Test func reloadingTheSameItemInvalidatesAnEarlierSeekTarget() {
+    @Test func reloadingTheSameItemInvalidatesAnEarlierSeekTarget() async {
         let item = makeItem(title: "Same item")
         let url = URL(fileURLWithPath: "/tmp/generation-audio.wav")
         let fixture = makePlayerFixture(urlsByID: [item.id: url])
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
         let target = captureSeekTarget(from: fixture.player)
         fixture.player.seek(to: 12)
 
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
 
         #expect(fixture.player.currentItem?.id == target.itemID)
         #expect(fixture.player.currentTime == 0)
@@ -123,10 +121,10 @@ struct PlayerPlaybackGenerationTests {
     }
 
     @Test(arguments: PlaybackGenerationInvalidation.allCases)
-    func playbackInvalidationRejectsAnEarlierSeekTarget(_ invalidation: PlaybackGenerationInvalidation) {
+    func playbackInvalidationRejectsAnEarlierSeekTarget(_ invalidation: PlaybackGenerationInvalidation) async {
         let item = makeItem(title: "Before invalidation")
         let fixture = makePlayerFixture(urlsByID: [item.id: URL(fileURLWithPath: "/tmp/generation-audio.wav")])
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
         let target = captureSeekTarget(from: fixture.player)
 
         switch invalidation {
@@ -148,10 +146,10 @@ struct PlayerPlaybackGenerationTests {
         ))
     }
 
-    @Test func pauseResumeAndSeekingRetainThePlaybackGeneration() {
+    @Test func pauseResumeAndSeekingRetainThePlaybackGeneration() async {
         let item = makeItem(title: "Stable playback")
         let fixture = makePlayerFixture(urlsByID: [item.id: URL(fileURLWithPath: "/tmp/generation-audio.wav")])
-        fixture.player.play(item: item, in: [item])
+        await fixture.player.playAndWait(item: item, in: [item])
         let target = captureSeekTarget(from: fixture.player)
 
         fixture.player.pause()
@@ -216,7 +214,7 @@ struct PlayerPlaybackGenerationTests {
         let player = PlayerViewModel(
             libraryService: resolver, audioEngine: audio, videoService: video, startsClock: false
         )
-        player.play(item: audioItem, in: [audioItem, videoItem])
+        await player.playAndWait(item: audioItem, in: [audioItem, videoItem])
         player.play(item: videoItem, in: [audioItem, videoItem])
         await video.waitUntilLoading()
         let generation = player.playbackGeneration

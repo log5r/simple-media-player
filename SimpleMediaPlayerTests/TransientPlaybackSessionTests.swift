@@ -5,11 +5,12 @@ import Testing
 
 @MainActor
 struct TransientPlaybackSessionTests {
-    @Test func playingASessionQueuesItsItemsWithoutTouchingTheLibrary() throws {
+    @Test func playingASessionQueuesItsItemsWithoutTouchingTheLibrary() async throws {
         let session = try makeSession(titles: ["One", "Two"])
         let fixture = makePlayerFixture(urlsByID: urls(for: session))
 
         fixture.player.play(transientSession: session)
+        await fixture.player.pendingPlaybackStart?.value
 
         #expect(fixture.player.currentItem?.id == session.items[0].id)
         #expect(fixture.player.queue.map(\.id) == session.items.map(\.id))
@@ -80,6 +81,7 @@ struct TransientPlaybackSessionTests {
         let second = try makeSession(titles: ["Two"])
         let fixture = makePlayerFixture(urlsByID: urls(for: first).merging(urls(for: second)) { $1 })
         fixture.player.play(transientSession: first)
+        await fixture.player.pendingPlaybackStart?.value
 
         fixture.player.play(transientSession: second)
         await waitUntilEnded(first)

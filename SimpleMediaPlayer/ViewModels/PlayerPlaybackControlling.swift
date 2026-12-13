@@ -11,7 +11,7 @@ nonisolated enum AudioPlaybackFailure: Equatable, Sendable {
 
 @MainActor
 protocol MediaURLResolving: AnyObject {
-    func resolvedURL(for item: MediaItem) -> URL?
+    func playbackURL(for target: MediaFileTarget) async throws -> URL
 }
 
 @MainActor

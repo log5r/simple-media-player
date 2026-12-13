@@ -192,3 +192,10 @@ func waitUntilRemoved(_ files: [URL]) async -> Bool {
     }
     return true
 }
+
+// Synchronous assertions on test fixtures only.
+extension LibraryService {
+    func resolvedURL(for item: MediaItem) -> URL? {
+        resolvedURL(for: fileReference(for: item))
+    }
+}

@@ -9,12 +9,12 @@ import Testing
 struct AudioPlaybackRetryTests {
     enum Failure: CaseIterable { case openFile, startPlayer }
 
-    @Test func cancelledPreparationKeepsTheLatestSeekForRetryWithoutAnAlert() {
+    @Test func cancelledPreparationKeepsTheLatestSeekForRetryWithoutAnAlert() async {
         let url = URL(fileURLWithPath: "/tmp/cancelled.wav")
         let item = MediaItem(title: "Retry", duration: 30, isVideo: false, bookmarkData: Data(), fileName: "retry")
         let fixture = makePlayerFixture(urlsByID: [item.id: url])
         let player = fixture.player
-        player.play(item: item, in: [item])
+        await player.playAndWait(item: item, in: [item])
         fixture.audio.onError?(.preparation(nil))
         #expect(player.errorMessage == nil)
         #expect(player.canResume)
@@ -23,9 +23,11 @@ struct AudioPlaybackRetryTests {
         player.synchronizePlaybackClock()
         #expect(fixture.audio.seekRequests.isEmpty)
         player.resume()
+        await player.pendingPlaybackStart?.value
         #expect(fixture.audio.loadedURLs == [url, url])
         #expect(fixture.audio.seekRequests.map(\.time) == [12])
-        #expect(fixture.audio.seekRequests.last?.autoPlay == true)
+        #expect(fixture.audio.seekRequests.last?.autoPlay == false)
+        #expect(player.isPlaying && fixture.audio.playCallCount == 2)
     }
 
     @Test(arguments: Failure.allCases)

@@ -82,7 +82,7 @@ struct PlayerSectionNavigationTests {
 
     private func play(_ index: Int, in fixture: Fixture) async {
         let item = fixture.items[index]
-        fixture.player.play(item: item, in: fixture.items)
+        await fixture.player.playAndWait(item: item, in: fixture.items)
         // Wait for the analysis that playback started, through the same controller.
         await fixture.player.musicAnalysis.load(url: fixture.urls[item.id]!)?.value
     }

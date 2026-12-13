@@ -140,13 +140,14 @@ struct SpectrumAnalyzerSuppressionTests {
 
 @MainActor
 struct PlayerVisualizationSuppressionTests {
-    @Test func visualizerIdleChangesOnlyOnTransitions() {
+    @Test func visualizerIdleChangesOnlyOnTransitions() async {
         let fixture = SuppressionFixture()
         let player = fixture.player
         #expect(player.isVisualizerIdle)
 
         let started = observe { _ = player.isVisualizerIdle }
         fixture.play()
+        await fixture.player.pendingPlaybackStart?.value
         #expect(started.count == 1)
         #expect(player.isVisualizerIdle == false)
 
@@ -171,10 +172,11 @@ struct PlayerVisualizationSuppressionTests {
         #expect(idle.count == 0)
     }
 
-    @Test func visualizerContentDoesNotObserveAnalysisFrames() {
+    @Test func visualizerContentDoesNotObserveAnalysisFrames() async {
         let fixture = SuppressionFixture()
         let player = fixture.player
         fixture.play()
+        await fixture.player.pendingPlaybackStart?.value
         let host = VisualizerHostView(player: player, palette: palette)
         let visualizer = VisualizerRegistry.shared.visualizer(for: "spectrum.stereo")
         let playing = observe {
@@ -211,6 +213,7 @@ struct PlayerVisualizationSuppressionTests {
         player.addVisualizationConsumer(other)
         #expect(player.isVisualizationSuspended == false)
         fixture.play()
+        await fixture.player.pendingPlaybackStart?.value
         tap.submit(try toneBuffer(), currentTime: 1, isPlaying: true)
         try await waitUntil { player.audioFrame.isSilent == false }
 
@@ -242,10 +245,11 @@ struct PlayerVisualizationSuppressionTests {
         #expect(player.isVisualizationSuspended == false)
     }
 
-    @Test func backgroundLowersThePlaybackClockUntilTheForegroundReturns() {
+    @Test func backgroundLowersThePlaybackClockUntilTheForegroundReturns() async {
         let fixture = SuppressionFixture(startsClock: true)
         let player = fixture.player
         fixture.play()
+        await fixture.player.pendingPlaybackStart?.value
         #expect(player.playbackClockInterval == 1.0 / 30)
 
         player.setInBackground(true)
