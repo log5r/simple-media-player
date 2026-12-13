@@ -21,8 +21,7 @@ final class TransformedTrackExporter {
     }
 
     private struct ExportRequest {
-        let item: MediaItem
-        let sourceContext: ModelContext?
+        let source: MediaFileTarget
         let sourceURL: URL
         let outputURL: URL
         let title: String
@@ -33,12 +32,6 @@ final class TransformedTrackExporter {
         let exportID: UUID
         let libraryService: LibraryService
         let context: ModelContext
-    }
-
-    private struct ExportSource {
-        let context: ModelContext?
-        let title: String
-        let url: URL
     }
 
     var isExporting = false
@@ -71,37 +64,36 @@ final class TransformedTrackExporter {
         context: ModelContext
     ) async throws -> MediaItem {
         try Task.checkCancellation()
-        let source = try resolveExportSource(
-            item: item, title: title, libraryService: libraryService
-        )
-
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else { throw TransformedAudioExportError.emptyTitle }
+        guard !isExporting else { throw CancellationError() }
+        let source = MediaFileTarget(item)
         isExporting = true
         progress = 0
         errorMessage = nil
         let exportID = UUID()
         self.exportID = exportID
-        let outputURL = temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension(format.fileExtension)
-        let didAccess = source.url.startAccessingSecurityScopedResource()
-
         defer {
-            if didAccess {
-                source.url.stopAccessingSecurityScopedResource()
-            }
-            try? FileManager.default.removeItem(at: outputURL)
             self.exportID = nil
             isExporting = false
         }
 
         do {
+            let url = try await libraryService.resolveFile(source, limiter: libraryService.metadataResolutionLimiter)
+            let outputURL = temporaryDirectory
+                .appendingPathComponent(UUID().uuidString, isDirectory: false)
+                .appendingPathExtension(format.fileExtension)
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess { url.stopAccessingSecurityScopedResource() }
+                try? FileManager.default.removeItem(at: outputURL)
+            }
             return try await performExport(
                 ExportRequest(
-                    item: item,
-                    sourceContext: source.context,
-                    sourceURL: source.url,
+                    source: source,
+                    sourceURL: url,
                     outputURL: outputURL,
-                    title: source.title,
+                    title: trimmedTitle,
                     format: format,
                     pitchSemitones: pitchSemitones,
                     rate: rate,
@@ -122,22 +114,9 @@ final class TransformedTrackExporter {
         }
     }
 
-    private func resolveExportSource(
-        item: MediaItem, title: String, libraryService: LibraryService
-    ) throws -> ExportSource {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedTitle.isEmpty == false else {
-            throw TransformedAudioExportError.emptyTitle
-        }
-        guard let sourceURL = libraryService.resolvedURL(for: item) else {
-            throw TransformedAudioExportError.cannotResolveFile
-        }
-        return ExportSource(context: item.modelContext, title: trimmedTitle, url: sourceURL)
-    }
-
     private func performExport(_ request: ExportRequest) async throws -> MediaItem {
         let prepared = try await prepareCopy(request)
-        try request.libraryService.validateCopySource(request.item, in: request.sourceContext)
+        try request.source.validate(in: request.libraryService)
         let renderResult = try await render(
             RenderRequest(
                 sourceURL: request.sourceURL,
@@ -150,7 +129,7 @@ final class TransformedTrackExporter {
             )
         )
 
-        try request.libraryService.validateCopySource(request.item, in: request.sourceContext)
+        try request.source.validate(in: request.libraryService)
         progress = 0.98
         let newItem = try await request.libraryService.registerTransformedCopy(
             of: prepared.snapshot,
@@ -164,7 +143,7 @@ final class TransformedTrackExporter {
     }
 
     private func prepareCopy(_ request: ExportRequest) async throws -> PreparedCopy {
-        let item = request.item
+        let item = request.source.item
         // Only the title replaces source text, so untouched placeholder values remain from the source file.
         var draft = try await request.libraryService.itemDraftResolvingPlaceholders(for: item, patching: [.title])
         var snapshot = TransformedTrackSourceSnapshot(item: item, lyricsPolicy: request.lyricsPolicy)

@@ -5,7 +5,11 @@ import Observation
 @MainActor
 @Observable
 final class PlayerViewModel {
-    var currentItem: MediaItem?
+    private(set) var playbackTarget: MediaFileTarget?
+    var currentItem: MediaItem? {
+        get { playbackTarget?.item }
+        set { playbackTarget = newValue.map(MediaFileTarget.init) }
+    }
     var queue: [MediaItem] = []
     private(set) var isPaused = false
     var isPlaying = false {
@@ -61,10 +65,10 @@ final class PlayerViewModel {
     @ObservationIgnored let audioSession: PlaybackAudioSession
     var isPreparingPlayback = false
     @ObservationIgnored var pendingPlaybackStart: Task<Void, Never>?
-    @ObservationIgnored var pendingVideoLoad: Task<Void, Never>?
+    @ObservationIgnored var pendingMediaLoad: Task<Void, Never>?
     @ObservationIgnored private(set) var needsReload = false
 
-    @ObservationIgnored private let libraryService: any MediaURLResolving
+    @ObservationIgnored let libraryService: any MediaURLResolving
     @ObservationIgnored let analyzer: SpectrumAnalyzer
     @ObservationIgnored let audioEngine: any AudioPlaybackControlling
     @ObservationIgnored let videoService: any VideoPlaybackControlling
@@ -178,8 +182,7 @@ extension PlayerViewModel {
 
     func playbackFailed(_ message: String?, needsReload: Bool) {
         cancelPendingPlaybackStart()
-        pendingVideoLoad?.cancel()
-        pendingVideoLoad = nil
+        cancelPendingMediaLoad()
         playbackGeneration &+= 1
         self.needsReload = needsReload
         if let message { errorMessage = message }
@@ -190,26 +193,26 @@ extension PlayerViewModel {
     }
 
     func play(item: MediaItem, in queue: [MediaItem]) {
-        needsReload = false
         cancelPendingPlaybackStart()
-        pendingVideoLoad?.cancel()
-        pendingVideoLoad = nil
+        cancelPendingMediaLoad()
         playbackGeneration &+= 1
         transportGeneration &+= 1
+        needsReload = false
         // Selecting a track supersedes a pending deferred request, including its failure report.
         deferredPlaybackRequestID = nil
         releaseTransientSession(unlessContaining: item)
-        guard let url = libraryService.resolvedURL(for: item) else {
-            clearCurrentItem()
-            errorMessage = L10n.format("Could not open file: %@", item.title)
-            return
-        }
-        // Invalidate the previous video synchronously, even when the next load is also a video.
+        // Silence the old track immediately. Its engine callbacks cannot update the pending selection.
         if isVideoMode || !item.isVideo { videoService.close() }
+        if item.isVideo {
+            audioEngine.suspend()
+        } else if currentItem != nil && !isVideoMode {
+            audioEngine.stop(reset: true)
+        }
         musicAnalysis.reset()
         isPaused = false
         self.queue = queue
-        currentItem = item
+        let target = MediaFileTarget(item)
+        playbackTarget = target
         isVideoMode = item.isVideo
         showVideoArea = item.isVideo
         currentTime = 0
@@ -219,18 +222,7 @@ extension PlayerViewModel {
 
         isPlaying = false
 
-        if !item.isVideo {
-            musicAnalysis.load(url: url)
-        }
-
-        if item.isVideo {
-            audioEngine.suspend()
-            prepareVideo(url: url, itemID: item.id)
-        } else {
-            audioEngine.load(url: url)
-            isVideoMode = false
-            showVideoArea = false
-        }
+        prepareMedia(for: target)
         requestPlaybackStart()
     }
 
@@ -269,7 +261,15 @@ extension PlayerViewModel {
         resetSpectrumFrameRate()
     }
 
+    private func cancelPendingMediaLoad() {
+        guard let pendingMediaLoad else { return }
+        pendingMediaLoad.cancel()
+        self.pendingMediaLoad = nil
+        needsReload = true
+    }
+
     func stop() {
+        cancelPendingMediaLoad()
         cancelPendingPlaybackStart()
         playbackGeneration &+= 1
         transportGeneration &+= 1
@@ -322,6 +322,7 @@ extension PlayerViewModel {
     func resetAudioEngine() {
         if !isVideoMode {
             cancelPendingPlaybackStart()
+            cancelPendingMediaLoad()
             playbackGeneration &+= 1
         }
         audioEngine.resetEngine()
@@ -363,9 +364,9 @@ extension PlayerViewModel {
         let target = max(0, min(duration, time))
         sectionSeek = nil
         currentTime = target
-        guard !needsReload else { return }
+        guard !needsReload, pendingMediaLoad == nil else { return }
         if isVideoMode {
-            if pendingVideoLoad == nil { videoService.seek(to: target) }
+            videoService.seek(to: target)
         } else {
             audioEngine.seek(to: target, autoPlay: isPlaying)
         }
@@ -374,8 +375,6 @@ extension PlayerViewModel {
     }
 
     private func closeVideoSession() {
-        pendingVideoLoad?.cancel()
-        pendingVideoLoad = nil
         playbackGeneration &+= 1
         musicAnalysis.reset()
         videoService.close()

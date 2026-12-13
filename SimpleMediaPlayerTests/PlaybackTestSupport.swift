@@ -10,3 +10,11 @@ func waitForPlaybackToStart(_ player: PlayerViewModel) async throws {
     }
     try #require(player.isPlaying, "Playback did not start before the deadline")
 }
+
+extension PlayerViewModel {
+    /// Wait for the start attempt, including tests that expect resolution to fail.
+    func playAndWait(item: MediaItem, in queue: [MediaItem]) async {
+        play(item: item, in: queue)
+        await pendingPlaybackStart?.value
+    }
+}

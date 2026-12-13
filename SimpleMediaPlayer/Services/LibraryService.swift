@@ -61,6 +61,9 @@ final class LibraryService {
     /// a cancelled caller keeps its slot until it finishes, so cancel-and-retry cycles cannot pile up blocked
     /// workers. Kept apart from `importFileLimiter` so a stalled import cannot hold up playback.
     @ObservationIgnored nonisolated let managedFileBookmarkLimiter = FileSystemWorkLimiter(limit: 2)
+    // Cancelled lookups hold a slot until the worker returns. Leave playback independent of metadata reads.
+    @ObservationIgnored let playbackResolutionLimiter = FileSystemWorkLimiter(limit: 2)
+    @ObservationIgnored let metadataResolutionLimiter = FileSystemWorkLimiter(limit: 4)
     @ObservationIgnored var lyricsLoadRequests: [UUID: UUID] = [:]
     @ObservationIgnored var metadataWrites: [UUID: (limiter: FileSystemWorkLimiter, users: Int)] = [:]
     @ObservationIgnored var importTask: (id: UUID, task: Task<MediaImportSummary, Never>)?
@@ -126,10 +129,6 @@ final class LibraryService {
 }
 
 extension LibraryService {
-    func resolvedURL(for item: MediaItem) -> URL? {
-        resolvedURL(for: fileReference(for: item))
-    }
-
     nonisolated func fallbackMediaURL(forFileName fileName: String) -> URL {
         // Without `isDirectory`, Foundation checks the file system to tell whether the path is a directory.
         mediaDirectoryURL().appendingPathComponent(fileName, isDirectory: false)

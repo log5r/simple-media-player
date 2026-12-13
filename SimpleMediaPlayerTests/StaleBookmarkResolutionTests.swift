@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct StaleBookmarkResolutionTests {
-    @Test func playbackOpensTheManagedCopyAfterAContainerMove() throws {
+    @Test func playbackOpensTheManagedCopyAfterAContainerMove() async throws {
         let fixture = try BookmarkFixture(recorder: BookmarkResolutionRecorder())
         defer { fixture.remove() }
         let source = try fixture.makeAudio(named: "song.wav", frameCount: 4_410)
@@ -18,7 +18,7 @@ struct StaleBookmarkResolutionTests {
         )
         defer { player.clearCurrentItem() }
 
-        player.play(item: item, in: [item])
+        await player.playAndWait(item: item, in: [item])
 
         let url = try #require(audio.loadedURLs.first)
         #expect(url == fixture.mediaDirectory.appendingPathComponent(item.fileName))
