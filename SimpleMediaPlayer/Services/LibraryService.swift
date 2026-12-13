@@ -15,6 +15,7 @@ struct BulkMetadataEditResult: Sendable {
     var failures: [BulkMetadataEditFailure]
     /// Items left untouched because the request was cancelled before they were written.
     var unprocessedCount = 0
+    var needsRecovery = false
 
     var failedCount: Int {
         failures.count

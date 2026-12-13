@@ -82,6 +82,22 @@ struct MetadataWriteInvalidationTests {
         #expect(fixture.gate.finished)
     }
 
+    @Test func removalFinishesAfterAnActiveWrite() async throws {
+        let fixture = try MetadataWriteFixture()
+        defer { fixture.remove() }
+        let write = Task { try await fixture.save(.lyrics) }
+        defer { fixture.gate.release() }
+        try await fixture.gate.waitUntilWriting()
+
+        let removal = try fixture.service.delete(fixture.item, from: fixture.context)
+        #expect(try fixture.context.fetchCount(FetchDescriptor<MediaItem>()) == 0)
+        fixture.gate.release()
+        await #expect(throws: CancellationError.self) { try await write.value }
+        await removal?.value
+        #expect(!FileManager.default.fileExists(atPath: fixture.sourceURL.path))
+        #expect(try ModelContext(fixture.container).fetchCount(FetchDescriptor<PendingMediaFileRemoval>()) == 0)
+    }
+
     @Test(arguments: Operation.allCases)
     func cancellationAfterWritingStartsStillSavesTheCurrentItem(operation: Operation) async throws {
         let fixture = try MetadataWriteFixture()
@@ -127,8 +143,9 @@ private struct MetadataWriteFixture {
         replacementURL = source.directory.appendingPathComponent("replacement.mp3")
         replacementBytes = try Data(contentsOf: source.url)
         try replacementBytes.write(to: replacementURL)
+        let schema = LibrarySchema.make()
         container = try ModelContainer(
-            for: MediaItem.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         )
         item = MediaItem(
             title: Self.originalTitle, duration: 1, isVideo: false, lyricsRaw: Self.originalLyrics,

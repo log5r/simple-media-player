@@ -27,6 +27,7 @@ struct MediaImportMigrationTests {
                 let item = try #require(items.first)
                 #expect(items.count == 1)
                 expectLegacyMetadata(item, id: itemID)
+                #expect(item.pendingTagBackupID == nil)
                 #expect(item.hasEditedLyrics == false)
                 #expect(item.lyricsEmbeddedInFile == false)
                 #expect(AppOnlyLyrics(item: item) != nil)
