@@ -14,7 +14,7 @@ struct AppSettingsView: View {
             Form {
                 AppearanceSettingsSection()
                 AudioSettingsSection(player: player)
-                PlaybackControlsSettingsSection()
+                PlaybackControlsSettingsSection(player: player)
                 if !usesPhoneLayout { MediaListSettingsSection() }
                 LEDSettingsSection()
             }

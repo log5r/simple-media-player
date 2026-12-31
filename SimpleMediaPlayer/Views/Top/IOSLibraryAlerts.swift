@@ -27,7 +27,6 @@ struct IOSLibraryAlerts: ViewModifier {
                 set: { if !$0 { browsingState.playlistToDelete = nil } }
             ), presenting: browsingState.playlistToDelete) { playlist in
                 Button("Delete", role: .destructive) {
-                    browsingState.removePlaylist(playlist.id)
                     deletePlaylist(playlist)
                     browsingState.playlistToDelete = nil
                 }

@@ -38,6 +38,9 @@ extension MainView {
         } message: { message in
             Text(message)
         }
+        .sheet(item: $browsingState.smartPlaylistToEdit) { playlist in
+            SmartPlaylistEditor(playlist: playlist)
+        }
         .sheet(item: $addToPlaylistTarget) { playlist in
             PlaylistAddItemsView(playlist: playlist, items: items) { selectedItems in
                 add(selectedItems, to: playlist)
@@ -70,7 +73,7 @@ extension MainView {
             isVisible: !isPhoneDeckPresented && !browsingState.showsVideoFullScreen && !browsingState.showsQueue
         ))
         .modifier(IOSLibraryPresentations(
-            browsingState: browsingState, player: player, libraryService: libraryService,
+            browsingState: browsingState, filter: listSearchFilter, player: player, libraryService: libraryService,
             keepsFoldedPortraitVisible: keepsFoldedPortraitVisible,
             renamePlaylist: renamePlaylist, deletePlaylist: deletePlaylist, deleteItem: deleteLibraryItem
         ))

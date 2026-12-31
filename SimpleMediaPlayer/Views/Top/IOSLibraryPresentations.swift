@@ -3,6 +3,7 @@ import SwiftUI
 
 struct IOSLibraryPresentations: ViewModifier {
     @Bindable var browsingState: LibraryBrowsingState
+    @Binding var filter: LibrarySearchFilter
     let player: PlayerViewModel
     let libraryService: LibraryService
     /// On a partially folded Duo in portrait, the player's sheets start below the fold so the LED stays visible.
@@ -25,7 +26,7 @@ struct IOSLibraryPresentations: ViewModifier {
                 AppSettingsView(player: player).presentationDetents(playerSheetDetents, selection: playerSheetDetent)
             }
             .sheet(isPresented: $browsingState.showsFilters) {
-                AdvancedSearchView(filter: $browsingState.searchFilter)
+                AdvancedSearchView(filter: $filter, browsingState: browsingState)
             }
             .sheet(isPresented: $browsingState.showsQueue) {
                 PlaybackQueueSheet(player: player)

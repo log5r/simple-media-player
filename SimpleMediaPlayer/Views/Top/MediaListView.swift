@@ -207,13 +207,16 @@ struct MediaListView: View {
         ContentUnavailableView(
             activePlaylist == nil ? L10n.string("No Media") : L10n.string("Playlist is Empty"),
             systemImage: activePlaylist == nil ? "tray.and.arrow.down" : "music.note.list",
-            description: Text(
-                activePlaylist == nil
-                    ? L10n.string("Import files or drag and drop them here.")
-                    : L10n.string("Use the toolbar add button or a track menu to add items.")
-            )
+            description: Text(emptyStateDescription)
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var emptyStateDescription: String {
+        guard let activePlaylist else { return L10n.string("Import files or drag and drop them here.") }
+        return activePlaylist.isSmart
+            ? L10n.string("No items match these filters. You can edit the smart playlist at any time.")
+            : L10n.string("Use the toolbar add button or a track menu to add items.")
     }
 
     private func groupedSections(_ rows: [MediaTableRow]) -> [GroupedMediaSection] {

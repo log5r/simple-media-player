@@ -18,6 +18,8 @@ extension PlayerViewModel {
     }
 
     func removeDeletedItems(_ ids: Set<UUID>) {
+        listeningHistory.remove(ids)
+        similarityRevision &+= 1
         if let currentID = playbackTarget?.reference.id, ids.contains(currentID) {
             clearCurrentItem()
         } else {
@@ -53,7 +55,7 @@ extension PlayerViewModel {
         let transport = transportGeneration
         let video = isVideoMode
         let finish = { @MainActor [weak self] in
-            guard let self, self.isPlaying, self.isVideoMode == video,
+            guard let self, self.isPlaying, self.isVideoMode == video, self.practice.active == nil,
                   self.playbackGeneration == generation, self.transportGeneration == transport else { return }
             if video { self.endVideoResumeSession(finished: true) }
             guard let index = self.playbackQueue.automaticNextIndex else { return self.stop() }

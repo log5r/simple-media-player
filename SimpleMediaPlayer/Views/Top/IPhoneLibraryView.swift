@@ -136,12 +136,17 @@ struct IPhoneLibraryView: View {
         List {
             ForEach(playlists) { playlist in
                 NavigationLink(value: playlist.id) {
-                    Label(playlist.name, systemImage: "music.note.list").frame(minHeight: 44)
+                    Label(playlist.name, systemImage: playlist.icon).frame(minHeight: 44)
+                        .accessibilityValue(playlist.isSmart ? L10n.string("Smart Playlist") : "")
                 }
                 .contextMenu {
-                    Button("Rename", systemImage: "pencil") {
-                        browsingState.nameDraft = playlist.name
-                        browsingState.playlistToRename = playlist
+                    if playlist.isSmart {
+                        EditSmartPlaylistButton(playlist: playlist, browsingState: browsingState)
+                    } else {
+                        Button("Rename", systemImage: "pencil") {
+                            browsingState.nameDraft = playlist.name
+                            browsingState.playlistToRename = playlist
+                        }
                     }
                     Button("Delete Playlist", systemImage: "trash", role: .destructive) {
                         browsingState.playlistToDelete = playlist

@@ -6,6 +6,8 @@ import Synchronization
 // benchmark-library.py instruments only the copies compiled into this executable.
 enum Probe {
     static let comparisons = Atomic<Int>(0)
+    static let ruleDecodes = Atomic<Int>(0)
+    static let summaryReads = Atomic<Int>(0)
     static let workerNS = Atomic<UInt64>(0)
     @MainActor static var sample = Sample()
     static var now: UInt64 { DispatchTime.now().uptimeNanoseconds }
@@ -34,6 +36,8 @@ struct Sample: Encodable {
     var cpuMS = 0.0
     var peakMiB = 0.0
     var comparisons = 0
+    var ruleDecodes = 0
+    var summaryReads = 0
     var fullCaptures = 0
     var capturedItems = 0
     var scrollWaitMS: [Double] = []
@@ -41,6 +45,8 @@ struct Sample: Encodable {
     @MainActor static func begin(_ name: String, query: String = "") -> (UInt64, clock_t) {
         Probe.sample = Sample(operation: name, query: query)
         Probe.comparisons.store(0, ordering: .relaxed)
+        Probe.ruleDecodes.store(0, ordering: .relaxed)
+        Probe.summaryReads.store(0, ordering: .relaxed)
         Probe.workerNS.store(0, ordering: .relaxed)
         return (Probe.now, clock())
     }
@@ -50,6 +56,8 @@ struct Sample: Encodable {
         Probe.sample.requestMS = Probe.elapsed(start.0)
         Probe.sample.cpuMS = Double(clock() - start.1) * 1000 / Double(CLOCKS_PER_SEC)
         Probe.sample.comparisons = Probe.comparisons.load(ordering: .relaxed)
+        Probe.sample.ruleDecodes = Probe.ruleDecodes.load(ordering: .relaxed)
+        Probe.sample.summaryReads = Probe.summaryReads.load(ordering: .relaxed)
         Probe.sample.workerMS = Double(Probe.workerNS.load(ordering: .relaxed)) / 1e6
         var usage = rusage()
         precondition(getrusage(RUSAGE_SELF, &usage) == 0)
@@ -149,6 +157,13 @@ private enum Benchmark {
         let playlist = Playlist(name: "Empty")
         context.insert(playlist)
         var source = (0..<count).map { makeItem($0, count: count) }
+        #if SMART_PLAYLISTS
+        for (index, item) in source.enumerated() where index.isMultiple(of: 2) {
+            item.analysisSummary = TrackAnalysisSummary(
+                bpm: Double(80 + index % 90), tonic: index / 2 % 12, isMinor: (index / 24).isMultiple(of: 2)
+            )
+        }
+        #endif
         for item in source { context.insert(item) }
         try context.save()
         let titleOrder = (0..<count).sorted { rank($0, count) < rank($1, count) }.map { source[$0] }
@@ -193,6 +208,11 @@ private enum Benchmark {
         try reportDisplay(viewport, items: candidates.items, expected: source)
         candidates.cancel()
 
+        #if SMART_PLAYLISTS
+        try await benchmarkSmartPlaylists(context: context, source: source, viewport: viewport)
+        viewport.display(list.items)
+        #endif
+
         // Deliver ten successive query arrays, each containing 50 new models. Bypass time-based
         // coalescing so both revisions receive exactly the same updates independent of speed.
         start = Sample.begin("import")
@@ -214,6 +234,43 @@ private enum Benchmark {
         try Sample.finish(start, count: list.items.count)
         precondition(list.items.count == count + 500 && list.items.elementsEqual(source) { $0 === $1 })
     }
+
+    #if SMART_PLAYLISTS
+    static func benchmarkSmartPlaylists(context: ModelContext, source: [MediaItem], viewport: Viewport) async throws {
+        let store = SmartPlaylistStore(context: context)
+        let lists = try (0..<12).map { (index: Int) in
+            try store.store(name: "Key \(index)", rules: LibraryListRequest(
+                section: .allSongs, searchFilter: LibrarySearchFilter(tonic: index),
+                sortField: .dateAdded, sortDirection: .descending
+            ))
+        }
+        let list = LibraryListProjection()
+        defer { list.cancel() }
+        var request = LibraryListRequest()
+        for index in [0, 7, 5] {
+            let start = Sample.begin(index == 0 ? "smart" : "smart-switch")
+            Probe.measure(\.updateMS) { list.update(items: source, playlist: lists[index], request: request) }
+            await list.pendingCompletion?.value
+            try Sample.finish(start, count: list.items.count)
+            precondition(Probe.sample.ruleDecodes == 1)
+            if index != 0 { precondition(Probe.sample.capturedItems == 0 && Probe.sample.summaryReads == 0) }
+            let expected = source.reversed().filter { $0.analysisSummary?.tonic == index }
+            try reportDisplay(viewport, items: list.items, expected: expected)
+        }
+        let expected = source.reversed().filter { $0.analysisSummary?.tonic == 5 }
+        for minimum in ["1", "11", "115", "12", "120", ""] {
+            request.searchFilter.minimumBPM = minimum
+            let start = Sample.begin("smart-search", query: minimum)
+            Probe.measure(\.updateMS) { list.update(request: request) }
+            await list.pendingCompletion?.value
+            try Sample.finish(start, count: list.items.count)
+            precondition(Probe.sample.capturedItems == 0 && Probe.sample.comparisons == 0)
+            precondition(Probe.sample.summaryReads == 0 && Probe.sample.ruleDecodes == 0)
+            let filtered = expected.filter { ($0.analysisSummary?.bpm ?? 0) >= (Double(minimum) ?? 0) }
+            try reportDisplay(viewport, items: list.items, expected: filtered)
+        }
+    }
+    #endif
 
     static func reportDisplay(_ viewport: Viewport, items: [MediaItem], expected: [MediaItem]) throws {
         precondition(items.elementsEqual(expected) { $0 === $1 }, "Unexpected result or order")

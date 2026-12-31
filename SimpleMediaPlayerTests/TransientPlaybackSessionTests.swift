@@ -171,6 +171,8 @@ struct TransientPlaybackSessionTests {
         try Data("audio".utf8).write(to: fileURL)
         let entry = try #require(MusicAnalysisCache.entryURL(for: fileURL, in: cacheDirectory))
         try Data("{}".utf8).write(to: entry)
+        let instruments = MusicAnalysisCache.activityEntry(for: entry)
+        try Data("{}".utf8).write(to: instruments)
         let loudnessEntry = try #require(AudioLoudnessCache.entryURL(for: fileURL, in: cacheDirectory))
         AudioLoudnessCache.write(3, at: loudnessEntry)
         let unrelated = cacheDirectory.appendingPathComponent("unrelated.json")
@@ -180,6 +182,7 @@ struct TransientPlaybackSessionTests {
         await session.awaitCleanup()
 
         #expect(FileManager.default.fileExists(atPath: entry.path) == false)
+        #expect(FileManager.default.fileExists(atPath: instruments.path) == false)
         #expect(FileManager.default.fileExists(atPath: loudnessEntry.path) == false)
         #expect(FileManager.default.fileExists(atPath: unrelated.path))
         #expect(FileManager.default.fileExists(atPath: session.directory.path) == false)
@@ -205,6 +208,32 @@ struct TransientPlaybackSessionTests {
         await waitUntilEnded(session)
         #expect(session.isEnded)
         #expect(FileManager.default.fileExists(atPath: session.directory.path) == false)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func endingWaitsForActivityRequestedAfterPlaybackStarts() async throws {
+        let gate = BlockingAnalysis()
+        let instruments = InstrumentActivityController { _ in
+            _ = await gate.analyze()
+            throw CancellationError()
+        }
+        let controller = MusicAnalysisController(
+            instruments: instruments, analyzeWithProgress: { _, _ in MusicAnalysis(duration: 8) }
+        )
+        let session = try makeSession(titles: ["One"])
+        let fixture = makePlayerFixture(urlsByID: urls(for: session), musicAnalysis: controller)
+        fixture.player.play(transientSession: session)
+        await fixture.player.pendingPlaybackStart?.value
+        await fixture.player.transientAnalysis?.value
+        instruments.select(.drum)
+        await gate.waitUntilStarted()
+        fixture.player.clearCurrentItem()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!session.isEnded)
+        await gate.finish()
+        await waitUntilEnded(session)
+        #expect(session.isEnded)
+        #expect(instruments.status == .idle)
     }
 
     /// The player ends a released session only after the cancelled analysis task finishes.

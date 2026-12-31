@@ -14,6 +14,7 @@ nonisolated protocol LibraryListItemValues {
     var discNumber: String? { get }
     var duration: TimeInterval { get }
     var isVideo: Bool { get }
+    var analysisSummary: TrackAnalysisSummary? { get }
     var addedAt: Date { get }
     var fileName: String { get }
     var displayArtist: String { get }
@@ -37,6 +38,7 @@ nonisolated struct LibraryListItemSnapshot: LibraryListItemValues, Sendable {
     let discNumber: String?
     let duration: TimeInterval
     let isVideo: Bool
+    let analysisSummary: TrackAnalysisSummary?
     let addedAt: Date
     let fileName: String
     let displayArtist: String
@@ -57,6 +59,7 @@ nonisolated struct LibraryListItemSnapshot: LibraryListItemValues, Sendable {
         discNumber = item.discNumber
         duration = item.duration
         isVideo = item.isVideo
+        analysisSummary = item.analysisSummary
         addedAt = item.addedAt
         fileName = item.fileName
         displayArtist = item.displayArtist
@@ -66,7 +69,7 @@ nonisolated struct LibraryListItemSnapshot: LibraryListItemValues, Sendable {
     }
 }
 
-nonisolated struct LibraryListRequest: Equatable, Sendable {
+nonisolated struct LibraryListRequest: Equatable, Sendable, Codable {
     var section: LibrarySection?
     var searchText = ""
     var searchFilter = LibrarySearchFilter()
@@ -114,6 +117,8 @@ nonisolated struct LibraryListSnapshot: Sendable {
     let playlistEntries: [LibraryListPlaylistEntrySnapshot]?
     var request: LibraryListRequest
     var order: LibraryListOrder?
+    // Fixed for this observed source. The live search can further narrow a saved list.
+    var smartRules: LibraryListRequest?
 
     func result() -> LibraryListResult {
         do {
@@ -144,10 +149,13 @@ nonisolated struct LibraryListSnapshot: Sendable {
             matches = order.matches
         }
         let predicate = request.searchFilter.prepared(searchText: request.searchText)
+        let saved = smartRules.map { $0.searchFilter.prepared(searchText: $0.searchText) }
+        let section = (smartRules ?? request).section
         for index in matches.count..<items.count {
             try Task.checkCancellation()
             let item = items[index]
-            matches.append((playlistEntries != nil || matchesSection(item)) && predicate.matches(item))
+            matches.append((playlistEntries != nil || matchesSection(item, section))
+                && saved?.matches(item) != false && predicate.matches(item))
         }
         return matches
     }
@@ -161,6 +169,7 @@ nonisolated struct LibraryListSnapshot: Sendable {
         }
         if previous.count == items.count { return previous }
 
+        let sort = smartRules ?? request
         func precedes(_ lhs: Int, _ rhs: Int) throws -> Bool {
             comparisons += 1
             if comparisons.isMultiple(of: 128) { try Task.checkCancellation() }
@@ -170,7 +179,7 @@ nonisolated struct LibraryListSnapshot: Sendable {
                 if first.sortIndex == second.sortIndex { return first.id.uuidString < second.id.uuidString }
                 return first.sortIndex < second.sortIndex
             }
-            return request.sortField.isOrderedBefore(items[lhs], items[rhs], direction: request.sortDirection)
+            return sort.sortField.isOrderedBefore(items[lhs], items[rhs], direction: sort.sortDirection)
         }
 
         let additions = try (previous.count..<items.count).sorted(by: precedes)
@@ -196,8 +205,8 @@ nonisolated struct LibraryListSnapshot: Sendable {
         return merged
     }
 
-    private func matchesSection(_ item: LibraryListItemSnapshot) -> Bool {
-        switch request.section {
+    private func matchesSection(_ item: LibraryListItemSnapshot, _ section: LibrarySection?) -> Bool {
+        switch section {
         case nil: true
         case .allVideos: item.isVideo
         case .allSongs, .albums, .artists, .genres: item.isVideo == false

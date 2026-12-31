@@ -24,9 +24,8 @@ final class LibraryListProjection {
     @ObservationIgnored private var visibleEntriesByID: [UUID: [PlaylistEntry]] = [:]
     @ObservationIgnored private var visibleIDs: [UUID] = []
     @ObservationIgnored private var visibleEntryIDs: [UUID?]?
-    @ObservationIgnored private let sourceGeneration = LibraryListGeneration()
-    @ObservationIgnored private let observationLifetime = LibraryListObservationLifetime()
-    @ObservationIgnored private var observedGeneration: UInt64 = 0
+    @ObservationIgnored private let sourceObservation = LibraryListSourceObservation()
+    @ObservationIgnored private let rulesObservation = LibraryListSourceObservation()
     @ObservationIgnored private var requestGeneration: UInt64 = 0
     @ObservationIgnored private var worker: Task<LibraryListResult, Never>?
     @ObservationIgnored private var completion: Task<Void, Never>?
@@ -49,20 +48,25 @@ final class LibraryListProjection {
         deferredCapture?.cancel()
     }
 
+    /// Includes result validation and publication, even when a replaced worker ignores cancellation.
+    var pendingCompletion: Task<Void, Never>? { completion }
+
     func selectedItem(id: UUID) -> MediaItem? {
         // Register the same dependency as list/count/queue consumers.
         _ = items
         guard let item = visibleByID[id], isAvailable(item) else { return nil }
         if let playlist = inputs?.playlist {
-            guard isAvailable(playlist),
-                  visibleEntriesByID[id]?.contains(where: isAvailable) == true else { return nil }
+            guard isAvailable(playlist) else { return nil }
+            if snapshot?.smartRules == nil, visibleEntriesByID[id]?.contains(where: isAvailable) != true { return nil }
         }
         return item
     }
 
     func update(items: [MediaItem], playlist: Playlist?, request: LibraryListRequest, importBatch: UUID? = nil) {
-        let sameSource = inputs?.hasSameSource(items: items, playlist: playlist) == true
-        let generationIsCurrent = sourceGeneration.isCurrent(observedGeneration)
+        let previous = inputs?.playlist
+        let sameItems = inputs?.hasSameItems(items) == true
+        let sameSource = sameItems && previous === playlist
+        let generationIsCurrent = sourceObservation.isCurrent && rulesObservation.isCurrent
         if sameSource, generationIsCurrent, inputs?.request == request { return }
         let requestChanged = inputs?.request != request
         let onlyInserts = !sameSource && generationIsCurrent
@@ -71,6 +75,11 @@ final class LibraryListProjection {
         inputs = Inputs(items: items, playlist: playlist, request: request, importBatch: importBatch)
         if sameSource, generationIsCurrent {
             refreshRequest()
+        } else if sameItems, generationIsCurrent, deferredCapture == nil, playlist?.isSmart != false,
+                  previous == nil || snapshot?.smartRules != nil {
+            if let previous { registeredModels[ObjectIdentifier(previous)] = nil }
+            if let playlist, playlist.modelContext != nil { registeredModels[ObjectIdentifier(playlist)] = playlist }
+            refreshRules()
         } else if onlyInserts {
             if requestChanged { captureInsertions() } else { captureSourceAfterInsertion() }
         } else {
@@ -81,7 +90,7 @@ final class LibraryListProjection {
     /// Query changes reuse the observed metadata snapshot without scanning model references.
     func update(request: LibraryListRequest) {
         guard let inputs else { return }
-        if inputs.request == request, sourceGeneration.isCurrent(observedGeneration) { return }
+        if inputs.request == request, sourceObservation.isCurrent, rulesObservation.isCurrent { return }
         clearItemsIfDestinationChanged(playlist: inputs.playlist, request: request)
         self.inputs?.request = request
         refreshRequest()
@@ -93,8 +102,10 @@ final class LibraryListProjection {
     }
 
     private func refreshRequest() {
-        if !sourceGeneration.isCurrent(observedGeneration) {
+        if !sourceObservation.isCurrent {
             captureSource()
+        } else if !rulesObservation.isCurrent {
+            refreshRules()
         } else if deferredCapture != nil {
             captureInsertions()
         } else {
@@ -103,8 +114,8 @@ final class LibraryListProjection {
     }
 
     func cancel() {
-        sourceGeneration.advance()
-        observationLifetime.revision &+= 1
+        sourceObservation.reset()
+        rulesObservation.reset()
         requestGeneration &+= 1
         worker?.cancel()
         completion?.cancel()
@@ -150,7 +161,8 @@ final class LibraryListProjection {
     }
 
     private func captureInsertions() {
-        guard let inputs, inputs.playlist == nil, sourceGeneration.isCurrent(observedGeneration),
+        guard let inputs, inputs.playlist == nil || snapshot?.smartRules != nil,
+              sourceObservation.isCurrent, rulesObservation.isCurrent,
               sourceByID.count == capturedModels.count,
               let additions = LibraryListInsertion.additions(to: capturedModels, in: inputs.items) else {
             captureSource()
@@ -162,12 +174,12 @@ final class LibraryListProjection {
         // Keep the original subscriptions live. Every batch shares one invalidation
         // token until an edit, removal or destination change retires the whole set.
         var registrations: [ObjectIdentifier: any PersistentModel] = [:]
-        let values = observingChanges {
+        let values = sourceObservation.observe {
             additions.compactMap { item -> LibraryListItemSnapshot? in
                 guard registerIfAvailable(item, registrations: &registrations) else { return nil }
                 return LibraryListItemSnapshot(item: item)
             }
-        }
+        } onChange: { [weak self] in self?.captureSource() }
         guard values.count == additions.count, Set(values.map(\.id)).count == values.count,
               values.allSatisfy({ sourceByID[$0.id] == nil }) else {
             captureSource()
@@ -181,21 +193,23 @@ final class LibraryListProjection {
         startComputation()
     }
 
-    private func observingChanges<Value>(_ capture: () -> Value) -> Value {
-        let generation = observedGeneration
-        let generationState = sourceGeneration
-        return withObservationTracking {
-            _ = observationLifetime.revision
-            return capture()
-        } onChange: { [weak self] in
-            // Observation fires before the model setter finishes. Invalidate synchronously so
-            // an already completed worker cannot publish while the MainActor refresh is queued.
-            guard let invalidation = generationState.invalidate(ifCurrent: generation) else { return }
-            Task { @MainActor [weak self] in
-                guard let self, generationState.isCurrent(invalidation), self.inputs != nil else { return }
-                self.captureSource()
-            }
+    private func observeRules(_ playlist: Playlist?) -> LibraryListRequest? {
+        rulesObservation.reset()
+        guard let playlist, isAvailable(playlist), playlist.isSmart else { return nil }
+        return rulesObservation.observe { playlist.smartRules } onChange: { [weak self] in self?.refreshRules() }
+    }
+
+    private func refreshRules() {
+        guard let inputs else { return }
+        let rules = observeRules(inputs.playlist)
+        guard sourceObservation.isCurrent, deferredCapture == nil, snapshot?.playlistEntries == nil,
+              inputs.playlist == nil || rules != nil else {
+            captureSource()
+            return
         }
+        snapshot?.smartRules = rules
+        snapshot?.order = nil
+        startComputation()
     }
 
     private func captureSource() {
@@ -203,10 +217,11 @@ final class LibraryListProjection {
         deferredCapture?.cancel()
         deferredCapture = nil
         lastCapture = .now
-        observedGeneration = sourceGeneration.advance()
-        // Retire previous subscriptions even when the replaced source itself never changes.
-        observationLifetime.revision &+= 1
-        let captured = observingChanges { makeSnapshot(inputs) }
+        sourceObservation.reset()
+        let rules = observeRules(inputs.playlist)
+        let captured = sourceObservation.observe {
+            makeSnapshot(inputs, rules: rules)
+        } onChange: { [weak self] in self?.captureSource() }
         capturedModels = inputs.items
         metrics.fullCaptures += 1
         metrics.capturedItems += captured.snapshot.items.count
@@ -218,11 +233,10 @@ final class LibraryListProjection {
         publish(LibraryListResult(identifiers: visibleIDs, entryIDs: visibleEntryIDs))
         startComputation()
     }
-
 }
 
 private extension LibraryListProjection {
-    func makeSnapshot(_ inputs: Inputs) -> CapturedSource {
+    func makeSnapshot(_ inputs: Inputs, rules: LibraryListRequest?) -> CapturedSource {
         var playlistEntries: [LibraryListPlaylistEntrySnapshot]?
         var registrations: [ObjectIdentifier: any PersistentModel] = [:]
         var entriesByID: [UUID: PlaylistEntry] = [:]
@@ -230,10 +244,10 @@ private extension LibraryListProjection {
         // reset isDeleted, so preserve the registration of models still in stale inputs.
         let libraryItems = inputs.items.filter { registerIfAvailable($0, registrations: &registrations) }
         let source: [MediaItem]
-        if let playlist = inputs.playlist {
+        let playlist = inputs.playlist.flatMap { registerIfAvailable($0, registrations: &registrations) ? $0 : nil }
+        if let playlist, rules == nil {
             let libraryIDs = Set(libraryItems.map(\.id))
-            let entries = registerIfAvailable(playlist, registrations: &registrations)
-                ? playlist.entries.filter { registerIfAvailable($0, registrations: &registrations) } : []
+            let entries = playlist.entries.filter { registerIfAvailable($0, registrations: &registrations) }
             var playlistItems: [MediaItem] = []
             playlistEntries = entries.compactMap { entry in
                 let item = entry.item.flatMap { candidate in
@@ -246,7 +260,7 @@ private extension LibraryListProjection {
             }
             source = playlistItems
         } else {
-            source = libraryItems
+            source = playlist == nil && inputs.playlist != nil ? [] : libraryItems
         }
         var references: [UUID: MediaItem] = [:]
         let values = source.map { item in
@@ -254,7 +268,8 @@ private extension LibraryListProjection {
             return LibraryListItemSnapshot(item: item)
         }
         return CapturedSource(
-            snapshot: LibraryListSnapshot(items: values, playlistEntries: playlistEntries, request: inputs.request),
+            snapshot: LibraryListSnapshot(items: values, playlistEntries: playlistEntries,
+                                          request: inputs.request, smartRules: rules),
             references: references, registrations: registrations, entriesByID: entriesByID
         )
     }
@@ -265,7 +280,6 @@ private extension LibraryListProjection {
         guard let values = snapshot else { return }
         requestGeneration &+= 1
         let request = requestGeneration
-        let source = observedGeneration
         worker?.cancel()
         completion?.cancel()
         let compute = compute
@@ -275,7 +289,7 @@ private extension LibraryListProjection {
             let result = await operation.value
             guard Task.isCancelled == false, let self,
                   self.requestGeneration == request,
-                  self.sourceGeneration.isCurrent(source) else { return }
+                  self.sourceObservation.isCurrent, self.rulesObservation.isCurrent else { return }
             // Only an accepted result may replace the order for this snapshot.
             self.snapshot?.order = result.order
             self.metrics.comparisons += result.comparisons
@@ -295,7 +309,7 @@ private extension LibraryListProjection {
         for (index, id) in result.identifiers.enumerated() {
             guard playlistIsAvailable, let item = sourceByID[id], isAvailable(item) else { continue }
             let entryID = result.entryIDs?[index]
-            if inputs?.playlist != nil {
+            if inputs?.playlist != nil, snapshot?.smartRules == nil {
                 guard let entryID, let entry = sourceEntriesByID[entryID], isAvailable(entry) else { continue }
                 visibleEntriesByID[id, default: []].append(entry)
             }
@@ -337,9 +351,8 @@ private extension LibraryListProjection {
         var request: LibraryListRequest
         let importBatch: UUID?
 
-        func hasSameSource(items: [MediaItem], playlist: Playlist?) -> Bool {
-            self.playlist === playlist && self.items.count == items.count
-                && zip(self.items, items).allSatisfy { $0 === $1 }
+        func hasSameItems(_ items: [MediaItem]) -> Bool {
+            self.items.count == items.count && zip(self.items, items).allSatisfy { $0 === $1 }
         }
 
         func onlyInserted(into items: [MediaItem], playlist: Playlist?, importBatch: UUID?) -> Bool {
@@ -383,9 +396,4 @@ nonisolated enum LibraryListInsertion {
         }
         return true
     }
-}
-
-extension LibraryListProjection {
-    /// Includes result validation and publication, even when a replaced worker ignores cancellation.
-    var pendingCompletion: Task<Void, Never>? { completion }
 }

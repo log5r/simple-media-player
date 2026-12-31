@@ -5,7 +5,10 @@ extension DetailAreaView {
     var detailToolbar: some ToolbarContent {
             // Group 1: Library actions — add tracks, import, export, and editing.
             ToolbarItemGroup {
-                if activePlaylist != nil {
+                if let activePlaylist, activePlaylist.isSmart {
+                    EditSmartPlaylistButton(playlist: activePlaylist, browsingState: browsingState)
+                        .disabled(isBulkEditMode)
+                } else if activePlaylist != nil {
                     Button {
                         showAddToPlaylistSheet()
                     } label: {
@@ -186,7 +189,7 @@ extension DetailAreaView {
                 .help("Show advanced search filters")
                 #if os(macOS)
                 .popover(isPresented: $browsingState.showsFilters) {
-                    AdvancedSearchView(filter: $searchFilter)
+                    AdvancedSearchView(filter: $searchFilter, browsingState: browsingState)
                 }
                 #endif
             }

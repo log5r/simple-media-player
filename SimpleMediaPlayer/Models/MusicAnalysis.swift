@@ -270,7 +270,7 @@ nonisolated struct MusicAnalysis: Codable, Sendable {
         return BeatPosition(count: limit - first, index: current - first)
     }
 
-    private func insertionIndex(in values: [Double], for time: Double, afterEqual: Bool = false) -> Int {
+    func insertionIndex(in values: [Double], for time: Double, afterEqual: Bool = false) -> Int {
         var low = 0
         var high = values.count
         while low < high {

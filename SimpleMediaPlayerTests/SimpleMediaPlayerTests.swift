@@ -2783,7 +2783,7 @@ final class FakeAudioEngine: AudioPlaybackControlling {
     var pauseCallCount = 0
     var stopResets: [Bool] = []
     var suspendCallCount = 0
-    var seekRequests: [(time: TimeInterval, autoPlay: Bool)] = []
+    var seekRequests: [AudioSeek] = []
     var resetEngineCallCount = 0
     var volumes: [Float] = []
     var pitchCents: [Float] = []
@@ -2829,8 +2829,8 @@ final class FakeAudioEngine: AudioPlaybackControlling {
         suspendCallCount += 1
     }
 
-    func seek(to time: TimeInterval, autoPlay: Bool) {
-        seekRequests.append((time, autoPlay))
+    func seek(to time: TimeInterval, autoPlay: Bool, loop: Range<TimeInterval>? = nil) {
+        seekRequests.append(AudioSeek(time: time, autoPlay: autoPlay, loop: loop))
     }
 
     func resetEngine() {

@@ -33,3 +33,36 @@ nonisolated final class LibraryListGeneration: @unchecked Sendable {
         lock.withLock { value == expected }
     }
 }
+
+/// Media and saved search rules have independent lifetimes. Switching smart playlists
+/// retires the rule subscription while keeping all observed library metadata available.
+@MainActor
+final class LibraryListSourceObservation {
+    private let generation = LibraryListGeneration()
+    private let lifetime = LibraryListObservationLifetime()
+    private var revision: UInt64 = 0
+
+    var isCurrent: Bool { generation.isCurrent(revision) }
+
+    func reset() {
+        revision = generation.advance()
+        lifetime.revision &+= 1
+    }
+
+    func observe<Value>(_ capture: () -> Value, onChange: @escaping @MainActor () -> Void) -> Value {
+        let generation = self.generation
+        let revision = self.revision
+        return withObservationTracking {
+            _ = lifetime.revision
+            return capture()
+        } onChange: {
+            // Observation fires before the setter finishes. Invalidate synchronously so a
+            // completed worker cannot publish while the MainActor refresh is queued.
+            guard let invalidation = generation.invalidate(ifCurrent: revision) else { return }
+            Task { @MainActor in
+                guard generation.isCurrent(invalidation) else { return }
+                onChange()
+            }
+        }
+    }
+}

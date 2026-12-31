@@ -59,8 +59,9 @@ final class TransientPlaybackSession: Identifiable {
     ) -> Task<Void, Never> {
         Task.detached(priority: .utility) {
             let entries = items.flatMap { item in
-                [
-                    MusicAnalysisCache.entryURL(for: item, in: analysisCacheDirectory),
+                MusicAnalysisCache.removalEntries(
+                    forOriginalURL: item, attributesOf: item, in: analysisCacheDirectory
+                ) + [
                     AudioLoudnessCache.entryURL(for: item, in: loudnessCacheDirectory)
                 ].compactMap(\.self)
             }

@@ -6,7 +6,10 @@ import Observation
 @Observable
 final class PlayerViewModel {
     private(set) var playbackTarget: MediaFileTarget? {
-        didSet { if playbackTarget == nil { nowPlayingPublisher?.clear() } }
+        didSet {
+            practice = PracticeLoop()
+            if playbackTarget == nil { nowPlayingPublisher?.clear() }
+        }
     }
     @ObservationIgnored weak var nowPlayingPublisher: NowPlayingPublisher?
     var currentItem: MediaItem? {
@@ -15,12 +18,15 @@ final class PlayerViewModel {
     }
     @ObservationIgnored let audioPreloadLimiter = FileSystemWorkLimiter(limit: 1)
     @ObservationIgnored var nextAudio: NextAudioRequest?
+    @ObservationIgnored let listeningHistory: ListeningHistory
+    var similarityRevision: UInt64 = 0
     var playbackQueue = PlaybackQueue() {
         didSet { updateAudioPreload() }
     }
     var queue: [MediaItem] { playbackQueue.entries.map(\.item) }
     var queuePosition: Int? { playbackQueue.currentIndex.map { $0 + 1 } }
     var videoResume = VideoResumeState.idle
+    var practice = PracticeLoop()
     private(set) var isPaused = false
     var interruption: PlaybackIdentity?
     var nowPlayingPosition = NowPlayingPosition()
@@ -29,6 +35,7 @@ final class PlayerViewModel {
         didSet {
             if isPlaying { isPaused = false }
             if !isPlaying {
+                listeningHistory.pause(playbackTarget)
                 videoOutputObservation = nil
                 anchorNowPlaying()
             }
@@ -146,6 +153,7 @@ final class PlayerViewModel {
         self.volumeNormalizationEnabled = volumeNormalizationEnabled
         self.equalizer = equalizer
         self.equalizerDefaults = equalizerDefaults
+        self.listeningHistory = ListeningHistory(defaults: equalizerDefaults)
         self.musicAnalysis = musicAnalysis
         self.audioSession = audioSession
         self.clockEnabled = startsClock
@@ -211,8 +219,9 @@ extension PlayerViewModel {
     }
 
     func play(item: MediaItem, in queue: [MediaItem]) {
+        listeningHistory.pause(playbackTarget)
         if !isTransientItem(item) { releaseTransientSession() }
-        playbackQueue.replace(with: queue, startingAt: item)
+        playbackQueue.replace(with: queue, startingAt: item, recent: listeningHistory.recent)
         loadCurrentEntry()
     }
 
@@ -220,6 +229,8 @@ extension PlayerViewModel {
         allowResume: Bool = true, startImmediately: Bool = true, preload: AudioPreload? = nil
     ) {
         guard let item = playbackQueue.current?.item else { return }
+        listeningHistory.pause(playbackTarget)
+        listeningHistory.reset()
         endVideoResumeSession()
         cancelPendingPlaybackStart()
         cancelPendingMediaLoad()
@@ -301,6 +312,9 @@ extension PlayerViewModel {
     }
 
     func stop() {
+        listeningHistory.pause(playbackTarget)
+        listeningHistory.reset()
+        practice = PracticeLoop()
         endVideoResumeSession()
         cancelPendingMediaLoad()
         cancelPendingPlaybackStart()
@@ -362,23 +376,6 @@ extension PlayerViewModel {
 }
 
 extension PlayerViewModel {
-    func seek(to time: TimeInterval) {
-        guard time.isFinite else { return }
-        let target = max(0, min(duration, time))
-        overrideVideoResume()
-        sectionSeek = nil
-        currentTime = target
-        anchorNowPlaying()
-        guard !needsReload, pendingMediaLoad == nil else { return }
-        if isVideoMode {
-            videoService.seek(to: target)
-        } else {
-            audioEngine.seek(to: target, autoPlay: isPlaying)
-        }
-        // Invalidate chunks scheduled for the position before this seek.
-        resetVisualizationInput()
-    }
-
     private func closeVideoSession() {
         releaseTransientSession()
         playbackGeneration &+= 1

@@ -2,94 +2,7 @@
 import CoreMedia
 import Foundation
 import MusicUnderstanding
-import Observation
 import OSLog
-
-@MainActor
-@Observable
-final class MusicAnalysisController {
-    enum Status {
-        case idle, analyzing, ready, failed
-    }
-
-    private(set) var result: MusicAnalysis? {
-        didSet { sectionBoundaries = result?.sectionBoundaries() ?? []; onSectionBoundariesChange?() }
-    }
-    /// `result.sectionBoundaries()`, kept so that transport availability does not recompute it on every clock tick.
-    private(set) var sectionBoundaries: [Double] = []
-    @ObservationIgnored var onSectionBoundariesChange: (@MainActor () -> Void)?
-    private(set) var paceLevels: [Double?] = []
-    private(set) var tempoByBeat: [Double?] = []
-    private(set) var status: Status = .idle
-    private(set) var failureReason: String?
-    @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private let analyze: @Sendable (
-        URL, @Sendable (MusicAnalysis) async -> Void
-    ) async throws -> MusicAnalysis
-
-    init(
-        analyzeWithProgress: @escaping @Sendable (
-            URL, @Sendable (MusicAnalysis) async -> Void
-        ) async throws -> MusicAnalysis = { url, progress in
-            try await MusicAnalysisService.shared.analyze(url: url, onProgress: progress)
-        }
-    ) {
-        self.analyze = analyzeWithProgress
-    }
-
-    init(analyze: @escaping @Sendable (URL) async throws -> MusicAnalysis) {
-        self.analyze = { url, _ in try await analyze(url) }
-    }
-
-    /// Returns the cancelled task so callers can wait until it, including any cache write, has finished.
-    @discardableResult
-    func reset() -> Task<Void, Never>? {
-        let cancelled = task
-        cancelled?.cancel()
-        task = nil
-        generation = UUID()
-        result = nil
-        paceLevels = []
-        tempoByBeat = []
-        status = .idle
-        failureReason = nil
-        return cancelled
-    }
-
-    @discardableResult
-    func load(url: URL) -> Task<Void, Never>? {
-        reset()
-        status = .analyzing
-        let generation = generation
-        let analyze = analyze
-        task = Task(priority: .utility) { [weak self] in
-            do {
-                let result = try await analyze(url) { [weak self] partial in
-                    await self?.accept(partial, generation: generation, status: .analyzing)
-                }
-                await self?.accept(result, generation: generation, status: .ready)
-            } catch {
-                guard !Task.isCancelled, let self, self.generation == generation else { return }
-                self.failureReason = error.localizedDescription
-                self.status = .failed
-            }
-        }
-        return task
-    }
-
-    private func accept(_ result: MusicAnalysis, generation: UUID, status: Status) async {
-        guard !Task.isCancelled, self.generation == generation else { return }
-        let displayData = await MusicAnalysisService.shared.displayData(for: result)
-        guard !Task.isCancelled, self.generation == generation else { return }
-        self.result = result
-        paceLevels = displayData.pace
-        tempoByBeat = displayData.tempo
-        self.status = status
-    }
-
-    deinit { task?.cancel() }
-}
 
 actor MusicAnalysisService {
     static let shared = MusicAnalysisService()
@@ -134,6 +47,8 @@ actor MusicAnalysisService {
     private func logDuration(_ stage: String, since start: ContinuousClock.Instant) {
         logger.info("\(stage, privacy: .public): \(String(describing: start.duration(to: .now)), privacy: .public)")
     }
+
+    func summary(for result: MusicAnalysis) -> TrackAnalysisSummary { result.summary() }
 
     func displayData(for result: MusicAnalysis) -> (pace: [Double?], tempo: [Double?]) {
         (result.paceOverview(), result.tempoByBeat())
@@ -387,5 +302,53 @@ extension MusicAnalysisService {
         }, analyzeKey: { range in
             try await self.analyzeKey(asset: asset, range: range)
         }, onProgress: onProgress)
+    }
+}
+
+extension MusicAnalysisService {
+    /// Load just the optional feature. Enabling it on a cached song must not redo local rhythm/key analysis.
+    func instrumentActivity(
+        url: URL,
+        analyze: @escaping @Sendable (URL) async throws -> InstrumentActivity = InstrumentActivity.analyze
+    ) async throws -> InstrumentActivity {
+        let started = ContinuousClock.now
+        defer { logDuration("Instrument activity (including cache lookup and wait)", since: started) }
+        let willStore = FileAttributeCacheKey.willStore
+        return try await Self.offActor { [cacheDirectory, readableFile, waitBeforeAnalyzing] in
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            try Task.checkCancellation()
+            func currentKey() -> String? { MusicAnalysisCache.sourceKey(for: url, attributesOf: url) }
+            guard let key = currentKey() else { throw MusicUnderstandingError.invalidAsset }
+            let entry = MusicAnalysisCache.entryURL(key: key, in: cacheDirectory)
+                .map(MusicAnalysisCache.activityEntry(for:))
+            if let entry, let cached = InstrumentActivity.read(at: entry) {
+                try Task.checkCancellation()
+                guard currentKey() == key else { throw CancellationError() }
+                return cached
+            }
+
+            try await waitBeforeAnalyzing()
+            try Task.checkCancellation()
+            guard currentKey() == key else { throw CancellationError() }
+            let source = try await ExtendedAudioSource.withCancellableCacheWaits { try readableFile(url) }
+            defer { source.release() }
+            try Task.checkCancellation()
+            let activity = try await analyze(source.url)
+            try Task.checkCancellation()
+            if let entry {
+                FileAttributeCacheKey.$willStore.withValue(willStore) {
+                    FileAttributeCacheKey.store(at: entry, currentEntry: {
+                        currentKey() == key ? entry : nil
+                    }, write: {
+                        guard !Task.isCancelled else { return }
+                        MusicAnalysisCache.write(activity, at: entry)
+                    })
+                }
+            }
+            try Task.checkCancellation()
+            guard currentKey() == key else { throw CancellationError() }
+            return activity
+        }
     }
 }

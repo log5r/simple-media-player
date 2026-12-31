@@ -70,8 +70,8 @@ struct CompactLibraryCommandContext {
                 if let item = adjustmentTarget { actions.requestSaveCopy(item) }
             },
             createPlaylist: action(isEnabled: canPresent) { _ = actions.createPlaylist() },
-            addTracksToPlaylist: action(isEnabled: playlist != nil && canEditLibrary && canPresent) {
-                if let playlist, playlist.isDeleted == false { actions.showAddTracks(playlist) }
+            addTracksToPlaylist: action(isEnabled: playlist?.isSmart == false && canEditLibrary && canPresent) {
+                if let playlist, !playlist.isDeleted, !playlist.isSmart { actions.showAddTracks(playlist) }
             },
             beginMultipleEdit: action(isEnabled: supportsMultipleEdit && hasItems && canEditLibrary
                 && browsingState.isBulkEditMode == false && canPresent) {

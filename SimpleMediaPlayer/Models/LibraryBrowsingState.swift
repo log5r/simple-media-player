@@ -46,6 +46,10 @@ final class LibraryBrowsingState {
     var selection: SidebarSelection = .library(.allSongs)
     var searchText = LibraryListUITestFixture.searchText
     var searchFilter = LibrarySearchFilter()
+    // Additional searches inside a saved list never inherit or overwrite its source search.
+    var smartSearchText = ""
+    var smartSearchFilter = LibrarySearchFilter()
+    var smartPlaylistToEdit: Playlist?
     var sortField = LibrarySortField.dateAdded
     var sortDirection = LibrarySortDirection.ascending
     var selectedItemID: UUID?
@@ -76,6 +80,15 @@ final class LibraryBrowsingState {
     var playlistToRename: Playlist?
     var playlistToDelete: Playlist?
     var nameDraft = ""
+
+    var smartPlaylistDraft: LibraryListRequest? {
+        guard case let .library(section) = selection, group == nil else { return nil }
+        let scope: LibrarySection? = phoneTab == 3 ? nil : (section == .allVideos ? .allVideos : .allSongs)
+        return LibraryListRequest(
+            section: scope, searchText: searchText, searchFilter: searchFilter,
+            sortField: sortField, sortDirection: sortDirection
+        )
+    }
 
     /// Used by the sidebar and commands. Re-selecting the category returns to its root.
     func select(_ destination: SidebarSelection) {
@@ -175,6 +188,7 @@ final class LibraryBrowsingState {
     func retainPlaylists(ids: Set<UUID>) {
         if case let .playlist(id) = selection, ids.contains(id) == false { removePlaylist(id) }
         playlistPath.removeAll { ids.contains($0) == false }
+        if let smartPlaylistToEdit, !ids.contains(smartPlaylistToEdit.id) { self.smartPlaylistToEdit = nil }
         if let playlistToRename, ids.contains(playlistToRename.id) == false { self.playlistToRename = nil }
         if let playlistToDelete, ids.contains(playlistToDelete.id) == false { self.playlistToDelete = nil }
     }
@@ -226,6 +240,8 @@ final class LibraryBrowsingState {
     }
 
     private func resetListInteraction() {
+        smartSearchText = ""
+        smartSearchFilter = LibrarySearchFilter()
         scrollItemID = nil
         selectedItemID = nil
         endEditing()

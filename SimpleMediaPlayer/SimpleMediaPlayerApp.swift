@@ -30,13 +30,18 @@ struct SimpleMediaPlayerApp: App {
         #else
         let libraryService = LibraryService()
         #endif
+        let player = PlayerViewModel(libraryService: libraryService)
         _libraryPreparation = State(initialValue: LibraryPreparation(open: {
             try await Self.openLibrary(using: libraryService)
         }, resumeFileRemovals: { container in
             libraryService.resumePendingFileRemovals(in: container)
+            Task(priority: .utility) {
+                await libraryService.restoreAnalysisSummaries(in: container)
+                // Restored features can change the ranking without changing the song count.
+                player.similarityRevision &+= 1
+            }
         }))
         _libraryService = State(initialValue: libraryService)
-        let player = PlayerViewModel(libraryService: libraryService)
         #if DEBUG && os(iOS)
         if ProcessInfo.processInfo.arguments.contains("--ui-testing-muted-video") { player.setVolume(0) }
         #endif

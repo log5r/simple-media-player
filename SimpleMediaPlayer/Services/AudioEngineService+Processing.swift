@@ -107,6 +107,14 @@ nonisolated extension AudioEngineService {
         }
         guard audioFile != nil else { return }
         playWhenReady = false
+        loopFrames = request.loop.flatMap { bounds in
+            let lower = frame(for: bounds.lowerBound)
+            let upper = frame(for: bounds.upperBound)
+            guard upper > lower, Double(upper - lower) >= sampleRate * PracticeLoop.minimumLength - 1 else {
+                return nil
+            }
+            return lower..<upper
+        }
         let target = frame(for: request.time)
         seekFrame = target
         setDisplayClock(playing: false)
@@ -121,13 +129,21 @@ nonisolated extension AudioEngineService {
         }
     }
 
-    func schedule(file: AVAudioFile, from frame: AVAudioFramePosition) {
+    func schedule(file: AVAudioFile, from frame: AVAudioFramePosition) throws {
         invalidateScheduledSegment()
+        seekFrame = frame
+        let loop = loopFrames.map { Double($0.lowerBound) / sampleRate..<Double($0.upperBound) / sampleRate }
+        resetDisplayClock(to: Double(frame) / sampleRate, latency: playbackProcessingLatency, loop: loop)
+        if let loopFrames {
+            loopReader = try AudioLoopReader(file: file, frames: loopFrames, startingAt: frame,
+                                             format: playerNode.outputFormat(forBus: 0))
+            // One second ahead, including the next pass even for the shortest loop.
+            for _ in 0..<4 { try scheduleLoopBuffer() }
+            return
+        }
         playbackSegments = AudioPlaybackSegments(
             nextFrame: frame, length: file.length, maximumFrameCount: maximumSegmentFrameCount
         )
-        seekFrame = frame
-        resetDisplayClock(to: Double(frame) / sampleRate, latency: playbackProcessingLatency)
         // Keep one segment ahead so playback can cross a boundary before the callback runs.
         scheduleNextSegment(of: file)
         scheduleNextSegment(of: file)
@@ -163,6 +179,7 @@ nonisolated extension AudioEngineService {
     func invalidateScheduledSegment() {
         scheduleGeneration += 1
         playbackSegments = nil
+        loopReader = nil
     }
 
     func frame(for time: TimeInterval) -> AVAudioFramePosition {
@@ -242,8 +259,9 @@ nonisolated extension AudioEngineService {
         stateLock.unlock()
     }
 
-    func resetDisplayClock(to time: TimeInterval, latency: TimeInterval = 0) {
+    func resetDisplayClock(to time: TimeInterval, latency: TimeInterval = 0, loop: Range<TimeInterval>? = nil) {
         stateLock.lock()
+        displayLoop = loop
         displayBaseTime = time
         displayElapsedTime = 0
         displayLatencyRemaining = latency
@@ -257,17 +275,31 @@ nonisolated extension AudioEngineService {
     ) -> (time: TimeInterval, analysisGeneration: Int) {
         stateLock.lock()
         defer { stateLock.unlock() }
+        // Do not charge a late tap from an earlier seek to the new loop or its latency.
+        var durationFrames = Double(frames)
+        if let start = analysisStartTime {
+            if time.isSampleTimeValid, let last = start.lastRenderedSample {
+                // The first new render can start exactly at the previous render's end.
+                let staleFrames = max(0, Double(last) - Double(time.sampleTime))
+                durationFrames = max(0, durationFrames - staleFrames)
+            } else if time.isHostTimeValid, time.hostTime < start.hostTime {
+                return (displayBaseTime + displayElapsedTime, 0)
+            }
+        }
         if displayIsPlaying, sampleRate > 0 {
-            let renderedDuration = Double(frames) / sampleRate
+            let renderedDuration = durationFrames / sampleRate
             let delayedDuration = min(displayLatencyRemaining, renderedDuration)
             displayLatencyRemaining -= delayedDuration
-            displayElapsedTime = min(
-                max(0, cachedDuration - displayBaseTime),
-                displayElapsedTime + (renderedDuration - delayedDuration) * displayRate
-            )
+            displayElapsedTime += (renderedDuration - delayedDuration) * displayRate
+            if let loop = displayLoop, displayBaseTime + displayElapsedTime >= loop.upperBound {
+                displayElapsedTime = (displayBaseTime + displayElapsedTime - loop.lowerBound)
+                    .truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound)
+                displayBaseTime = loop.lowerBound
+            } else {
+                displayElapsedTime = min(max(0, cachedDuration - displayBaseTime), displayElapsedTime)
+            }
         }
         let position = displayBaseTime + displayElapsedTime
-        // Batches collected by the old segment can arrive after the next segment starts.
         guard displayIsPlaying, let start = analysisStartTime,
               time.isHostTimeValid || time.isSampleTimeValid else { return (position, 0) }
         if time.isHostTimeValid, time.hostTime < start.hostTime { return (position, 0) }
