@@ -7,20 +7,10 @@ import AppKit
 extension MainView {
     func deleteLibraryItem(_ item: MediaItem) {
         guard libraryService.isLibraryItemLive(item, in: modelContext) else { return }
-        // Capture the queue change before the save invalidates the deleted model.
-        let itemID = item.id
-        let isCurrentItem = player.currentItem?.id == itemID
-        let remainingQueue = isCurrentItem ? [] : player.queue.filter { $0.id != itemID }
         do {
-            guard try libraryService.delete(item, from: modelContext) != nil else { return }
+            try libraryService.delete(item, from: modelContext)
         } catch {
             deletionErrorMessage = error.localizedDescription
-            return
-        }
-        if isCurrentItem {
-            player.clearCurrentItem()
-        } else if remainingQueue.count != player.queue.count {
-            player.queue = remainingQueue
         }
     }
 

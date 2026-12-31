@@ -27,16 +27,13 @@ struct IOSLibraryPresentations: ViewModifier {
             .sheet(isPresented: $browsingState.showsFilters) {
                 AdvancedSearchView(filter: $browsingState.searchFilter)
             }
+            .sheet(isPresented: $browsingState.showsQueue) {
+                PlaybackQueueSheet(player: player)
+                    .presentationDetents(playerSheetDetents, selection: playerSheetDetent)
+            }
             .sheet(isPresented: $browsingState.showsDetails) {
-                LyricsPanelView(
-                    item: player.currentItem,
-                    listIndex: player.queue.firstIndex { $0.id == player.currentItem?.id }.map { $0 + 1 },
-                    libraryService: libraryService,
-                    contentSelection: $browsingState.panelContent
-                )
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("libraryDetailsSheet")
-                .presentationDetents(playerSheetDetents, selection: playerSheetDetent)
+                detailsSheet
+                    .presentationDetents(playerSheetDetents, selection: playerSheetDetent)
             }
             .sheet(isPresented: $browsingState.showsEqualizer) {
                 equalizerSheet.presentationDetents(playerSheetDetents, selection: playerSheetDetent)
@@ -78,6 +75,19 @@ struct IOSLibraryPresentations: ViewModifier {
 
     private var isPlayerSheetRequested: Bool {
         browsingState.showsSettings || browsingState.showsEqualizer || browsingState.showsDetails
+            || browsingState.showsQueue
+    }
+
+    private var detailsSheet: some View {
+        LyricsPanelView(
+            item: player.currentItem,
+            listIndex: player.queuePosition,
+            libraryService: libraryService,
+            playbackPlayer: player,
+            contentSelection: $browsingState.panelContent
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("libraryDetailsSheet")
     }
 
     private var equalizerSheet: some View {

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import SwiftData
 import Testing
 @testable import SimpleMediaPlayer
 
@@ -260,5 +261,52 @@ struct VideoPlaybackClockTests {
             for _ in 0..<5 { try file.write(from: buffer) }
             return url
         }.value
+    }
+}
+
+extension VideoPlaybackClockTests {
+    enum EndCheckpoint: CaseIterable { case pause, stop, next, seek }
+
+    @Test(arguments: EndCheckpoint.allCases, [false, true])
+    func checkpointWhileEndDeliveryIsHeld(_ action: EndCheckpoint, failed: Bool) async throws {
+        let url = try await makeSilentAudio()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let storage = try BookmarkFixture(recorder: BookmarkResolutionRecorder())
+        defer { storage.remove() }
+        let movie = MediaItem(title: "Movie", duration: 5, isVideo: true, bookmarkData: Data(), fileName: "movie")
+        let next = MediaItem(title: "Next", duration: 5, isVideo: false, bookmarkData: Data(), fileName: "next")
+        storage.context.insert(movie)
+        defer { VideoResumePosition.remove(for: movie.id) }
+        let notifications = HeldFinishNotifications()
+        let service = VideoPlayerService(
+            analyzer: SpectrumAnalyzer(), deliverFinishNotification: { notifications.enqueue($0) }
+        )
+        let player = PlayerViewModel(
+            libraryService: FakeMediaURLResolver(urlsByID: [movie.id: url, next.id: url]),
+            audioEngine: FakeAudioEngine(), videoService: service, startsClock: false
+        )
+        defer { player.clearCurrentItem() }
+        player.setVolume(0)
+        await player.playAndWait(item: movie, in: [movie, next])
+        player.currentTime = 4.98
+        player.saveVideoPosition()
+        try #require(VideoResumePosition.seconds(for: movie.id) == 4.98)
+        let item = try #require(service.player.currentItem)
+        let name = failed ? AVPlayerItem.failedToPlayToEndTimeNotification : AVPlayerItem.didPlayToEndTimeNotification
+        NotificationCenter.default.post(name: name, object: item)
+        try #require(notifications.pendingCount == 1)
+        switch action {
+        case .pause: player.pause()
+        case .stop: player.stop()
+        case .next: player.next()
+        case .seek:
+            player.seek(to: 1)
+            player.pause()
+        }
+        notifications.deliverNext()
+        await player.pendingPlaybackStart?.value
+        let expected = action == .seek ? 1.0 : (failed ? 4.98 : 0)
+        #expect(VideoResumePosition.seconds(for: movie.id) == expected)
+        #expect(player.isPlaying == (action == .next))
     }
 }

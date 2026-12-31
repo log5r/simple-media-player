@@ -119,6 +119,7 @@ struct DetailAreaView: View {
                     item: player.currentItem,
                     listIndex: currentItemListIndex,
                     libraryService: libraryService,
+                    playbackPlayer: player,
                     browsingState: inlineLyricsBrowsingState
                 )
                     .frame(minWidth: detailPanelMinimumWidth, idealWidth: detailPanelWidth,
@@ -184,6 +185,9 @@ struct DetailAreaView: View {
         #endif
         .toolbar { detailToolbar }
         #if os(macOS)
+        .sheet(isPresented: $browsingState.showsQueue) {
+            PlaybackQueueSheet(player: player)
+        }
         .sheet(isPresented: $browsingState.showsSettings) {
             AppSettingsView(player: player)
         }

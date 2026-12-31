@@ -77,7 +77,7 @@ struct PhoneLEDContent: View {
 
     private var trackNumber: String {
         if let number = player.currentItem?.trackNumber, !number.isEmpty { return number }
-        return player.queue.firstIndex { $0.id == player.currentItem?.id }.map { String($0 + 1) } ?? "—"
+        return player.queuePosition.map(String.init) ?? "—"
     }
 
     private var subtitle: String {

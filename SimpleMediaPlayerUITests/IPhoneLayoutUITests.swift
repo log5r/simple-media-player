@@ -155,7 +155,7 @@ final class IPhoneLayoutUITests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
         app.buttons["phonePage.Lyrics"].tap()
-        XCTAssertTrue(app.staticTexts["First lyric"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["First lyric"].waitForExistence(timeout: 5))
         attachScreenshot(in: app, name: "Lyrics strip \(language) \(appearance) \(style)")
         app.buttons["phonePage.Info"].tap()
         verifyInformationPage(in: app, language: language)
@@ -256,37 +256,59 @@ extension IPhoneLayoutUITests {
         XCTAssertTrue(lyricsPage.waitForExistence(timeout: 5))
         lyricsPage.tap()
 
-        let opening = app.staticTexts["Opening lyric"]
-        let later = app.staticTexts["Later lyric"]
+        let opening = app.buttons["Opening lyric"]
+        let later = app.buttons["Later lyric"]
         let position = app.sliders["Playback Position"]
         position.adjust(toNormalizedSliderPosition: 0.25)
         assertSelectedLyric("Opening lyric", in: app)
-        XCTAssertFalse(later.isHittable)
+        XCTAssertFalse(later.exists && later.isHittable)
         playPause.tap()
         assertSelectedLyric("Later lyric", in: app, timeout: 20)
         playPause.tap()
         XCTAssertEqual(playPause.label, "Play")
         position.adjust(toNormalizedSliderPosition: 0.1)
         assertSelectedLyric("Opening lyric", in: app)
-        XCTAssertFalse(later.isHittable)
+        XCTAssertFalse(later.exists && later.isHittable)
+        opening.tap()
+        XCTAssertEqual(playPause.label, "Play")
+        XCTAssertEqual(app.staticTexts["seekElapsedTime"].label, "00:00")
+        verifyManualLyricsScroll(in: app)
 
-        let viewport = app.scrollViews.containing(.staticText, identifier: "Opening lyric").firstMatch
         // Leave the selected row offscreen so a retained scroll offset cannot satisfy the track switch check.
+        scrollAwayFromOpening(in: app)
+        app.buttons["phoneNext"].tap()
+        assertSelectedLyric("Next track lyric", in: app)
+        XCTAssertFalse(opening.exists)
+    }
+
+    @MainActor private func scrollAwayFromOpening(in app: XCUIApplication) {
+        let opening = app.buttons["Opening lyric"]
+        let viewport = app.scrollViews["lyricsScrollView"]
         for _ in 0..<3 where opening.exists && viewport.frame.intersects(opening.frame) {
             viewport.swipeUp()
         }
         XCTAssertFalse(opening.exists && viewport.frame.intersects(opening.frame))
-        app.buttons["phoneNext"].tap()
-        assertSelectedLyric("Next track lyric", in: app)
-        XCTAssertFalse(opening.exists)
+    }
+
+    @MainActor private func verifyManualLyricsScroll(in app: XCUIApplication) {
+        scrollAwayFromOpening(in: app)
+        let follow = app.buttons["Follow Current Line"]
+        XCTAssertTrue(follow.waitForExistence(timeout: 5))
+        let position = app.sliders["Playback Position"]
+        position.adjust(toNormalizedSliderPosition: 0.75)
+        position.adjust(toNormalizedSliderPosition: 0.1)
+        let opening = app.buttons["Opening lyric"]
+        XCTAssertFalse(opening.exists && opening.isHittable)
+        follow.tap()
+        assertSelectedLyric("Opening lyric", in: app)
     }
 
     @MainActor private func assertSelectedLyric(
         _ text: String, in app: XCUIApplication, timeout: TimeInterval = 5,
         file: StaticString = #filePath, line: UInt = #line
     ) {
-        let viewport = app.scrollViews.containing(.staticText, identifier: text).firstMatch
-        let lyric = viewport.staticTexts[text]
+        let viewport = app.scrollViews["lyricsScrollView"]
+        let lyric = viewport.buttons[text]
         let selectedAndVisible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             lyric.exists && lyric.isSelected && lyric.isHittable
                 && viewport.frame.insetBy(dx: -1, dy: -1).contains(lyric.frame)
@@ -296,7 +318,7 @@ extension IPhoneLayoutUITests {
         let state = lyric.exists
             ? "selected \(lyric.isSelected), hittable \(lyric.isHittable), frame \(lyric.frame)"
             : "lyric missing"
-        let selected = app.staticTexts.matching(NSPredicate(format: "selected == true")).allElementsBoundByIndex
+        let selected = viewport.buttons.matching(NSPredicate(format: "selected == true")).allElementsBoundByIndex
         let position = app.sliders["Playback Position"].value as? String ?? "unavailable"
         XCTFail(
             "Expected \(text) selected and visible (\(state)). Viewport \(viewport.frame), "

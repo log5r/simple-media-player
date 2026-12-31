@@ -68,6 +68,7 @@ final class LibraryBrowsingState {
     var showsSettings = false
     var showsFilters = false
     var showsDetails = false
+    var showsQueue = false
     var showsEqualizer = false
     /// The phone deck's own equalizer sheet. Library sheets cannot present over the deck.
     var showsDeckEqualizer = false

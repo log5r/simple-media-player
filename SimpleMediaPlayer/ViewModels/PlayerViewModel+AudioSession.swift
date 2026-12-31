@@ -2,15 +2,6 @@ import Foundation
 
 extension PlayerViewModel {
     func configurePlaybackCallbacks() {
-        audioEngine.onFinished = { [weak self] in
-            // 停止・一時停止の直前に終端へ達した曲の通知では次の曲へ進まない
-            guard let self, self.isPlaying, !self.isVideoMode else { return }
-            self.next()
-        }
-        videoService.onFinished = { [weak self] in
-            guard let self, isPlaying, isVideoMode else { return }
-            next()
-        }
         audioEngine.onError = { [weak self] failure in
             guard let self, !isVideoMode, pendingMediaLoad == nil, !needsReload else { return }
             switch failure {
@@ -54,12 +45,24 @@ extension PlayerViewModel {
                 }
                 duration = videoService.duration > 0 ? videoService.duration : duration
             } else {
-                musicAnalysis.load(url: url)
-                audioEngine.load(url: url)
+                loadAudio(url)
             }
             pendingMediaLoad = nil
             if currentTime > 0 { seek(to: currentTime) }
         }
+    }
+
+    private func loadAudio(_ url: URL) {
+        let analysis = musicAnalysis.load(url: url)
+        if isPlayingTransientItem {
+            // A queued library track may outlive cancelled Music cache writes.
+            let previous = transientAnalysis
+            transientAnalysis = Task {
+                await previous?.value
+                await analysis?.value
+            }
+        }
+        audioEngine.load(url: url)
     }
 
     private func loadVideo(_ url: URL, isCurrent: @escaping @MainActor () -> Bool) async {
@@ -119,6 +122,8 @@ extension PlayerViewModel {
             clearCurrentItem()
             return
         }
+        guard !offerVideoResume() else { return }
+        observePlaybackFinish()
         // A synchronous playback error must be able to clear the playing state.
         isPlaying = true
         if isVideoMode {

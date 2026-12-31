@@ -127,7 +127,67 @@ final class DuoFullScreenVideoUITests: XCTestCase {
     }
 
     /// Two red frames spanning a minute keep the fixture small enough for the launch environment.
-    @MainActor private func makeVideo() async throws -> Data {
+}
+
+final class VideoResumeUITests: XCTestCase {
+    @MainActor func testEnglishResumePrompt() async throws { try await verifyResumePrompt(japanese: false) }
+    @MainActor func testJapaneseResumePrompt() async throws { try await verifyResumePrompt(japanese: true) }
+
+    @MainActor private func verifyResumePrompt(japanese: Bool) async throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--ui-testing-phone-layout", "--ui-testing-compact-layout",
+            "-AppleLanguages", japanese ? "(ja)" : "(en)", "-AppleLocale", japanese ? "ja_JP" : "en_US"
+        ]
+        app.launchEnvironment["PHONE_LAYOUT_VIDEO_BASE64"] = try await makeVideo().base64EncodedString()
+        app.launch()
+        app.tabButton(japanese ? "ビデオ" : "Videos").tap()
+        let movie = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'phoneTrack.'")).firstMatch
+        XCTAssertTrue(movie.waitForExistence(timeout: 10))
+        movie.tap()
+        let dock = app.buttons["phoneLEDDock"]
+        XCTAssertTrue(dock.waitForExistence(timeout: 10))
+        dock.tap()
+        let playPause = app.buttons["phonePlayPause"]
+        XCTAssertTrue(playPause.waitForExistence(timeout: 10))
+        playPause.tap()
+        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.4)
+        let stop = app.buttons["phoneStop"]
+        stop.tap()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 5))
+        movie.tap()
+        let alert = app.alerts[japanese ? "動画を続きから再生しますか？" : "Resume Video?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        let resume = alert.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@", japanese ? "から再生" : "Resume from"
+        )).firstMatch
+        XCTAssertTrue(resume.isHittable)
+        let beginning = alert.buttons[japanese ? "先頭から再生" : "Start from Beginning"]
+        XCTAssertTrue(beginning.isHittable)
+        try withPlaybackVoiceOver {
+            try resume.activatePlaybackControl(saying: japanese ? "から再生" : "Resume from")
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        }
+        dock.tap()
+        XCTAssertTrue(playPause.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(app.sliders.firstMatch.normalizedSliderPosition, 0.25)
+        stop.tap()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 5))
+        movie.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        try withPlaybackVoiceOver {
+            try beginning.activatePlaybackControl(saying: japanese ? "先頭から再生" : "Start from Beginning")
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        }
+        dock.tap()
+        XCTAssertTrue(playPause.waitForExistence(timeout: 5))
+        XCTAssertLessThan(app.sliders.firstMatch.normalizedSliderPosition, 0.25)
+    }
+}
+
+private extension XCTestCase {
+    @MainActor func makeVideo() async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)

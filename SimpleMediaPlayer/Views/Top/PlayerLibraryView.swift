@@ -92,6 +92,12 @@ struct MainView: View {
                 keepsFoldedPortraitVisible: portraitFoldBottom != nil
             )
                 .environment(\.usesPhoneLayout, compact)
+                // Queue navigation can replace a track while the video or compact player hides the table.
+                .onChange(of: player.playbackQueue.current?.id) { _, _ in
+                    guard !browsingState.isBulkEditMode else { return }
+                    let item = player.currentItem
+                    selectedItemID = item?.isInLibrary == true ? item?.id : nil
+                }
                 #if os(iOS)
                 .environment(\.usesDividedDisplay, !compact && division != nil)
                 .environment(\.libraryBottomInset, proxy.safeAreaInsets.bottom)

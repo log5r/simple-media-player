@@ -8,6 +8,12 @@ struct ParsedLyrics {
         let id = UUID()
         var text: String
         var timestamp: TimeInterval?
+
+        /// Seeking to the exact end of a track could advance to the next queue item.
+        func seekTime(in duration: TimeInterval) -> TimeInterval? {
+            guard let timestamp, timestamp >= 0, duration.isFinite, timestamp < duration else { return nil }
+            return timestamp
+        }
     }
 
     /// Returns the last timed line at or before `time`.
@@ -100,18 +106,15 @@ enum LyricsParser {
     }
 
     private static func parseTimestamp(_ tag: String) -> TimeInterval? {
-        let parts = tag.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let minutes = Double(parts[0]) else { return nil }
-        let secondsParts = parts[1].split(separator: ".", maxSplits: 1).map(String.init)
-        guard let seconds = Double(secondsParts[0]) else { return nil }
-        let fraction: Double
-        if secondsParts.count == 2, let value = Double("0." + secondsParts[1]) {
-            fraction = value
-        } else {
-            fraction = 0
+        // Double also accepts signs, exponents and non-finite values. Only accept decimal time fields.
+        func digits(_ field: Substring) -> Bool {
+            !field.isEmpty && field.utf8.allSatisfy { (48...57).contains($0) }
         }
-        let time = minutes * 60 + seconds + fraction
-        // `Double` accepts "nan" and "inf", which cannot be ordered against real timestamps.
-        return time.isFinite ? time : nil
+        let parts = tag.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, digits(parts[0]), let minutes = Double(parts[0]) else { return nil }
+        let secondsParts = parts[1].split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        guard secondsParts.allSatisfy(digits), let seconds = Double(parts[1]), seconds < 60 else { return nil }
+        let time = minutes * 60 + seconds
+        return time < Double(Int.max) ? time : nil
     }
 }

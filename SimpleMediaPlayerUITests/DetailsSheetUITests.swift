@@ -61,6 +61,22 @@ final class DetailsSheetUITests: XCTestCase {
         XCTAssertTrue(lyrics.waitForExistence(timeout: 5))
     }
 
+    @MainActor func testTappingTimedLyricsInDetailsUpdatesTheSelectedLine() throws {
+        let app = try launchExpanded()
+        _ = openDetails(in: app)
+        selectContent("Lyrics", in: app)
+        let lyrics = app.scrollViews["lyricsScrollView"]
+        let first = lyrics.buttons["First lyric"]
+        let second = lyrics.buttons["Second lyric"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.isSelected)
+        try withPlaybackVoiceOver {
+            try second.activatePlaybackControl(saying: "Second lyric")
+            XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        }
+        XCTAssertFalse(first.isSelected)
+    }
+
     @MainActor func testDetailsCommandsToggleSheetAtAccessibilityTextSize() throws {
         try requireIPadCommandDelivery()
         let app = try launchExpanded()

@@ -70,6 +70,8 @@ final class LibraryService {
     @ObservationIgnored var latestImportInsertion: (batch: UUID, item: MediaItem)?
     /// Deleted items can stay in import snapshots while their files are removed in the background.
     @ObservationIgnored var deletedItemIDs: Set<UUID> = []
+    /// The shared player also needs to drop visible imports that could not be committed.
+    @ObservationIgnored var onItemsRemoved: ((Set<UUID>) -> Void)?
 
     var isImporting = false
     var importProgress = 0.0

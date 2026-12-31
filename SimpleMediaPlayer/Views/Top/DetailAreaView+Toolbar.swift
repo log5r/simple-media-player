@@ -104,6 +104,11 @@ extension DetailAreaView {
 
             // Group 2: View toggles.
             ToolbarItemGroup {
+                Button("Up Next", systemImage: "list.bullet") { browsingState.showsQueue = true }
+                    .accessibilityIdentifier("showQueue")
+                    .help("Up Next")
+                    .disabled(isBulkEditMode)
+
                 if player.currentItem?.isVideo == true, player.showVideoArea == false {
                     Button {
                         player.showVideoArea = true

@@ -68,9 +68,6 @@ struct MediaListView: View {
         .onAppear {
             if selectedItemID == nil { syncSelectionToCurrentItem() }
         }
-        .onChange(of: player.currentItem?.id) { _, _ in
-            syncSelectionToCurrentItem()
-        }
         .onChange(of: isBulkEditMode) { _, isEditing in
             if isEditing == false {
                 syncSelectionToCurrentItem()

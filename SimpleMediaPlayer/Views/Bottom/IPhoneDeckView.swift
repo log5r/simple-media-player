@@ -68,6 +68,7 @@ struct IPhoneDeckView: View {
             .toolbar { deckToolbar }
         }
         .accessibilityIdentifier("phoneDeck")
+        .modifier(VideoResumePrompt(player: player, isVisible: !showsVideoFullScreen))
         .sheet(isPresented: $showsAdjustments, onDismiss: {
             saveItem = pendingSaveItem
             pendingSaveItem = nil
@@ -120,16 +121,16 @@ struct IPhoneDeckView: View {
     @ViewBuilder private func expandedDisplay(division: CGRect) -> some View {
         if DuoPortraitPlayerLayout.isPreferred(division: division, compact: false) {
             DuoPortraitPlayerView(
-                player: player, selectedItem: player.currentItem, queue: player.queue,
-                playItem: { player.play(item: $0, in: player.queue) }, requestSaveCopy: requestSaveCopy,
+                player: player, selectedItem: player.currentItem, queue: [],
+                playItem: { _ in player.resume() }, requestSaveCopy: requestSaveCopy,
                 showLibrary: showExpandedLibrary, showSettings: { showsSettings = true },
                 showEqualizer: { showsEqualizer = true }, showDetails: { page = .info },
                 showVideoFullScreen: { showsVideoFullScreen = true }
             )
         } else {
             DuoLandscapePlayerView(
-                player: player, selectedItem: player.currentItem, queue: player.queue,
-                playItem: { player.play(item: $0, in: player.queue) }, requestSaveCopy: requestSaveCopy,
+                player: player, selectedItem: player.currentItem, queue: [],
+                playItem: { _ in player.resume() }, requestSaveCopy: requestSaveCopy,
                 showLibrary: showExpandedLibrary, showSettings: { showsSettings = true },
                 showEqualizer: { showsEqualizer = true }, showDetails: { page = .info },
                 showVideoFullScreen: { showsVideoFullScreen = true }
@@ -160,6 +161,8 @@ struct IPhoneDeckView: View {
                     .disabled(libraryCurrentItem == nil || player.isVideoMode)
             }
             .visibilityPriority(.high)
+        } else if page == .upNext {
+            ToolbarItemGroup(placement: .topBarTrailing) { QueueControls(player: player) }
         } else {
             moreMenu
         }
@@ -192,27 +195,12 @@ struct IPhoneDeckView: View {
         case .lyrics, .info:
             LyricsPanelView(
                 item: player.currentItem,
-                listIndex: player.queue.firstIndex(where: { $0.id == player.currentItem?.id }).map { $0 + 1 },
+                listIndex: player.queuePosition,
                 libraryService: libraryService, page: page == .lyrics ? .lyrics : .information,
                 playbackPlayer: player, showsEditBar: false, informationRevision: informationRevision
             )
         case .upNext:
-            List(player.queue) { item in
-                Button { player.play(item: item, in: player.queue) } label: {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(item.title).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                            Text(item.displayArtist).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if item.id == player.currentItem?.id { Image(systemName: "speaker.wave.2.fill") }
-                    }.frame(minHeight: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                    .accessibilityIdentifier("phoneQueue.\(item.id)")
-                    .accessibilityValue(item.id == player.currentItem?.id ? queuePlaybackState : "")
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
+            PlaybackQueueView(player: player)
         case .display: EmptyView()
         }
     }
@@ -347,11 +335,6 @@ private extension IPhoneDeckView {
     var palette: BottomPanelPalette { BottomPanelPalette(colorScheme: colorScheme) }
 
     var pitchSpeedAvailable: Bool { player.isVideoMode == false }
-
-    var queuePlaybackState: String {
-        if player.isPlaying { return L10n.string("Playing") }
-        return player.isPaused ? L10n.string("Paused") : L10n.string("Stopped")
-    }
 
     var moreMenu: some ToolbarContent {
         let isLibraryItem = player.currentItem?.isInLibrary == true

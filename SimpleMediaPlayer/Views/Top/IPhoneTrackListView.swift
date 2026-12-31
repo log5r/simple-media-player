@@ -212,6 +212,7 @@ struct IPhoneTrackListView: View {
     }
 
     @ViewBuilder private func trackMenu(_ item: MediaItem) -> some View {
+        EnqueueButtons(player: player, item: item, browsingState: browsingState)
         Button("Get Info", systemImage: "info.circle") { browsingState.infoItem = item }
         Button("Create AAC Version", systemImage: "waveform.badge.plus") { actions.createAACVersion(item) }
             .disabled(item.isVideo || !canCreateAACVersion)

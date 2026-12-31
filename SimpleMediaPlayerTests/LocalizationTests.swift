@@ -86,6 +86,33 @@ struct LocalizationTests {
         }
     }
 
+    @Test(arguments: ["en", "ja"])
+    func playbackQueueLyricsAndVideoResumeAreLocalized(language: String) throws {
+        let bundle = try localizedBundle(language)
+        let translations = [
+            "Clear Queue": "キューをクリア",
+            "Follow Current Line": "現在の行に戻る",
+            "Play Last": "最後に再生",
+            "Play Next": "次に再生",
+            "Queue is Empty": "キューは空です",
+            "Queue options for %lld, %@": "%lld番目、%@のキュー操作",
+            "Remove from Queue": "キューから取り除く",
+            "Repeat Off": "リピートオフ",
+            "Repeat All": "全曲リピート",
+            "Repeat One": "1曲リピート",
+            "Resume Video?": "動画を続きから再生しますか？",
+            "Resume from %@": "%@から再生",
+            "Seek to %@": "%@に移動",
+            "Shuffle Off": "シャッフルオフ",
+            "Shuffle On": "シャッフルオン",
+            "Start from Beginning": "先頭から再生"
+        ]
+        for (key, translation) in translations {
+            let localized = bundle.localizedString(forKey: key, value: nil, table: nil)
+            #expect(localized == (language == "ja" ? translation : key))
+        }
+    }
+
     @Test func musicAccessErrorsHaveJapaneseTranslations() throws {
         let bundle = try localizedBundle("ja")
         let strings = try stringTable("Localizable", in: bundle)

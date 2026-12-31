@@ -41,6 +41,7 @@ protocol VideoPlaybackControlling: AnyObject {
     var player: AVPlayer { get }
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
+    var hasReachedNaturalEnd: Bool { get }
     var onFinished: (() -> Void)? { get set }
     var onError: (@MainActor (String) -> Void)? { get set }
     var onFormatLoaded: (@MainActor (MediaFormatInfo) -> Void)? { get set }
