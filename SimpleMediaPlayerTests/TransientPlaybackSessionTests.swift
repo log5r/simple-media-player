@@ -63,6 +63,40 @@ struct TransientPlaybackSessionTests {
         #expect(FileManager.default.fileExists(atPath: session.directory.path) == false)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func mixedQueueRetainsTemporaryFilesUntilClearedAndAnalysisFinishes() async throws {
+        let gate = BlockingAnalysis()
+        let session = try makeSession(titles: ["Temporary"])
+        let libraryItem = MediaItem(
+            title: "Library", duration: 1, isVideo: false, bookmarkData: Data(), fileName: "library.wav"
+        )
+        var urlsByID = urls(for: session)
+        urlsByID[libraryItem.id] = URL(fileURLWithPath: "/tmp/library.wav")
+        let analysis = MusicAnalysisController(analyze: { url in
+            if url.lastPathComponent == "Temporary.wav" { return await gate.analyze() }
+            return MusicAnalysis(duration: 1)
+        })
+        let fixture = makePlayerFixture(urlsByID: urlsByID, musicAnalysis: analysis)
+        let player = fixture.player
+        player.play(transientSession: session)
+        await gate.waitUntilStarted()
+        player.enqueue(libraryItem, at: .next)
+        player.next()
+        await player.pendingPlaybackStart?.value
+        #expect(player.currentItem === libraryItem)
+        #expect(player.canSkipToPrevious)
+        #expect(player.transientSession === session)
+        #expect(!session.isEnded)
+        player.clearCurrentItem()
+        #expect(player.queue.isEmpty)
+        #expect(player.transientSession == nil)
+        #expect(!session.isEnded)
+        await gate.finish()
+        await waitUntilEnded(session)
+        #expect(session.isEnded)
+        #expect(!FileManager.default.fileExists(atPath: session.directory.path))
+    }
+
     @Test func clearingThePlayerEndsTheSession() async throws {
         let session = try makeSession(titles: ["One"])
         let fixture = makePlayerFixture(urlsByID: urls(for: session))

@@ -135,6 +135,8 @@ nonisolated extension AudioEngineService {
             do {
                 try Task.checkCancellation()
                 let file = try AVAudioFile(forReading: readableFile.url)
+                // An empty file would finish immediately and keep reloading itself on repeat.
+                guard file.length > 0 else { throw CocoaError(.fileReadCorruptFile) }
                 try Task.checkCancellation()
                 controlQueue.async {
                     self.acceptPreparedAudio(file, readableFile: readableFile, url: url,

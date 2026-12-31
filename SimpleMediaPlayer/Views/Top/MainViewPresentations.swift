@@ -55,6 +55,10 @@ extension MainView {
     ) -> some View {
         #if os(iOS)
         withMusicLibraryPresentations(withExportPresentations(withImportPresentations(content)))
+        .modifier(VideoResumePrompt(
+            player: player,
+            isVisible: !isPhoneDeckPresented && !browsingState.showsVideoFullScreen && !browsingState.showsQueue
+        ))
         .modifier(IOSLibraryPresentations(
             browsingState: browsingState, player: player, libraryService: libraryService,
             keepsFoldedPortraitVisible: keepsFoldedPortraitVisible,
@@ -78,6 +82,7 @@ extension MainView {
         })
         #else
         withExportPresentations(withImportPresentations(content))
+            .modifier(VideoResumePrompt(player: player, isVisible: !browsingState.showsQueue))
         #endif
     }
 }

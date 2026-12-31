@@ -13,12 +13,7 @@ extension DetailAreaView {
         showLyricsPanel && player.currentItem?.isVideo != true && permitsInlineDetails
     }
 
-    var currentItemListIndex: Int? {
-        guard let currentItemID = player.currentItem?.id,
-              let index = allQueue.firstIndex(where: { $0.id == currentItemID })
-        else { return nil }
-        return index + 1
-    }
+    var currentItemListIndex: Int? { player.queuePosition }
 
     var shouldShowEqualizerPanel: Bool {
         showEqualizerPanel && permitsInlineEqualizer

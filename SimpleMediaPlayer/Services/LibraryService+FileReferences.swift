@@ -20,6 +20,7 @@ extension LibraryService {
     func delete(_ item: MediaItem, from context: ModelContext) throws -> Task<Void, Never>? {
         guard isLibraryItemLive(item, in: context) else { return nil }
         let itemID = item.id
+        let wasVideo = item.isVideo
         // Rollback affects the whole shared context. Save unrelated edits first and leave them pending
         // if that save itself fails. No suspension between this checkpoint and the deletion save.
         if context.hasChanges { try saveContext(context) }
@@ -37,6 +38,8 @@ extension LibraryService {
         }
         latestImportInsertion = nil
         deletedItemIDs.insert(itemID)
+        if wasVideo { VideoResumePosition.remove(for: itemID) }
+        onItemsRemoved?([itemID])
         return processFileRemovals(in: context.container, itemID: itemID)
     }
 
@@ -65,6 +68,7 @@ extension LibraryService {
             deleteLibraryModel(item, from: context)
             return removal
         }
+        if !removals.isEmpty { onItemsRemoved?(Set(removals.map(\.id))) }
         Task.detached(priority: .utility) { [self] in
             await FileSystemWorkQueue.run { [self] in
                 for removal in removals { removeFile(for: removal, tracking: copies) }
@@ -76,6 +80,7 @@ extension LibraryService {
     /// End the insertion-only interval before any MediaItem removal, including failed saves.
     func deleteLibraryModel(_ item: MediaItem, from context: ModelContext) {
         latestImportInsertion = nil
+        if item.isVideo { VideoResumePosition.remove(for: item.id) }
         context.delete(item)
     }
 

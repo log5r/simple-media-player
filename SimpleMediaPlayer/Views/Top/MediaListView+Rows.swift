@@ -74,6 +74,9 @@ extension MediaListView {
 
     @ViewBuilder
     func rowMenu(for item: MediaItem) -> some View {
+        EnqueueButtons(player: player, item: item, browsingState: browsingState)
+        Divider()
+
         Button {
             browsingState.infoItem = item
         } label: {

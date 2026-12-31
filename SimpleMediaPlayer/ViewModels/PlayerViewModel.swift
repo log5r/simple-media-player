@@ -10,7 +10,10 @@ final class PlayerViewModel {
         get { playbackTarget?.item }
         set { playbackTarget = newValue.map(MediaFileTarget.init) }
     }
-    var queue: [MediaItem] = []
+    var playbackQueue = PlaybackQueue()
+    var queue: [MediaItem] { playbackQueue.entries.map(\.item) }
+    var queuePosition: Int? { playbackQueue.currentIndex.map { $0 + 1 } }
+    var videoResume = VideoResumeState.idle
     private(set) var isPaused = false
     var isPlaying = false {
         didSet {
@@ -83,6 +86,7 @@ final class PlayerViewModel {
     @ObservationIgnored let clockEnabled: Bool
     /// Alive while a transient item is current or queued; see `TransientPlaybackSession`.
     @ObservationIgnored private(set) var transientSession: TransientPlaybackSession?
+    @ObservationIgnored var transientAnalysis: Task<Void, Never>?
     var lastAudibleVolume = 0.75
     @ObservationIgnored var spectrumFrameRateCounter = SpectrumFrameRateCounter()
 
@@ -99,6 +103,7 @@ final class PlayerViewModel {
             equalizer: EqualizerSettings.load(),
             audioSession: .system()
         )
+        libraryService.onItemsRemoved = { [weak self] ids in self?.removeDeletedItems(ids) }
     }
 
     init(
@@ -164,12 +169,9 @@ extension PlayerViewModel {
     /// Consumes the pending deferred request through `play(item:in:)`, so its result cannot apply twice.
     func play(transientSession session: TransientPlaybackSession) {
         guard let first = session.items.first else { return }
-        let previous = transientSession
-        // Taken before `play(item:in:)` starts the new item's analysis, which must not be the task waited on.
-        let pending = musicAnalysis.reset()
+        if transientSession !== session { releaseTransientSession() }
         transientSession = session
         play(item: first, in: session.items)
-        if let previous, previous !== session { endTransientSession(previous, after: pending) }
     }
 
     func isTransientItem(_ item: MediaItem) -> Bool {
@@ -181,6 +183,7 @@ extension PlayerViewModel {
     }
 
     func playbackFailed(_ message: String?, needsReload: Bool) {
+        failVideoResumeSession()
         cancelPendingPlaybackStart()
         cancelPendingMediaLoad()
         playbackGeneration &+= 1
@@ -193,6 +196,14 @@ extension PlayerViewModel {
     }
 
     func play(item: MediaItem, in queue: [MediaItem]) {
+        if !isTransientItem(item) { releaseTransientSession() }
+        playbackQueue.replace(with: queue, startingAt: item)
+        loadCurrentEntry()
+    }
+
+    func loadCurrentEntry(allowResume: Bool = true, startImmediately: Bool = true) {
+        guard let item = playbackQueue.current?.item else { return }
+        endVideoResumeSession()
         cancelPendingPlaybackStart()
         cancelPendingMediaLoad()
         playbackGeneration &+= 1
@@ -200,7 +211,6 @@ extension PlayerViewModel {
         needsReload = false
         // Selecting a track supersedes a pending deferred request, including its failure report.
         deferredPlaybackRequestID = nil
-        releaseTransientSession(unlessContaining: item)
         // Silence the old track immediately. Its engine callbacks cannot update the pending selection.
         if isVideoMode || !item.isVideo { videoService.close() }
         if item.isVideo {
@@ -210,7 +220,6 @@ extension PlayerViewModel {
         }
         musicAnalysis.reset()
         isPaused = false
-        self.queue = queue
         let target = MediaFileTarget(item)
         playbackTarget = target
         isVideoMode = item.isVideo
@@ -222,8 +231,9 @@ extension PlayerViewModel {
 
         isPlaying = false
 
+        beginVideoResumeSession(allowResume: allowResume)
         prepareMedia(for: target)
-        requestPlaybackStart()
+        if startImmediately { requestPlaybackStart() }
     }
 
     func togglePlayPause() {
@@ -238,7 +248,7 @@ extension PlayerViewModel {
         guard let currentItem, isPlaying == false else { return }
         if needsReload {
             let target = currentTime
-            play(item: currentItem, in: queue)
+            loadCurrentEntry(allowResume: videoResume.shouldCheckOnRetry)
             if self.currentItem?.id == currentItem.id, target > 0 { seek(to: target) }
             return
         }
@@ -258,6 +268,7 @@ extension PlayerViewModel {
         }
         isPaused = true
         isPlaying = false
+        saveVideoPosition()
         resetSpectrumFrameRate()
     }
 
@@ -269,6 +280,7 @@ extension PlayerViewModel {
     }
 
     func stop() {
+        endVideoResumeSession()
         cancelPendingMediaLoad()
         cancelPendingPlaybackStart()
         playbackGeneration &+= 1
@@ -287,29 +299,23 @@ extension PlayerViewModel {
 
     func clearCurrentItem() {
         deferredPlaybackRequestID = nil
-        // Released before the analysis reset below so the session can wait for the analysis it cancels.
-        releaseTransientSession(unlessContaining: nil)
+        releaseTransientSession()
         musicAnalysis.reset()
         if isVideoMode == false { audioEngine.suspend() }
         stop()
         currentItem = nil
-        queue = []
+        playbackQueue.clear()
         duration = 0
         formatInfo = .empty
         isVideoMode = false
         showVideoArea = false
     }
 
-    private func releaseTransientSession(unlessContaining item: MediaItem?) {
+    private func releaseTransientSession() {
         guard let session = transientSession else { return }
-        if let item, session.contains(item.id) { return }
         transientSession = nil
-        endTransientSession(session, after: musicAnalysis.reset())
-    }
-
-    /// The analysis task owns the cache write for the session's files, so the files and cache entries are
-    /// removed only after that task has finished; otherwise a late write could recreate an entry.
-    private func endTransientSession(_ session: TransientPlaybackSession, after pending: Task<Void, Never>?) {
+        let pending = transientAnalysis
+        transientAnalysis = nil
         Task { @MainActor in
             await pending?.value
             session.end()
@@ -324,44 +330,17 @@ extension PlayerViewModel {
             cancelPendingPlaybackStart()
             cancelPendingMediaLoad()
             playbackGeneration &+= 1
+            if isPlaying { observePlaybackFinish() }
         }
         audioEngine.resetEngine()
-    }
-
-    func next() {
-        guard let currentItem, let index = queue.firstIndex(where: { $0.id == currentItem.id }) else {
-            stop()
-            return
-        }
-        let nextIndex = queue.index(after: index)
-        guard queue.indices.contains(nextIndex) else {
-            stop()
-            return
-        }
-        play(item: queue[nextIndex], in: queue)
-    }
-
-    func previous() {
-        if currentTime >= 3 {
-            seek(to: 0)
-            return
-        }
-        guard let currentItem, let index = queue.firstIndex(where: { $0.id == currentItem.id }) else {
-            stop()
-            return
-        }
-        let previousIndex = queue.index(before: index)
-        guard queue.indices.contains(previousIndex) else {
-            seek(to: 0)
-            return
-        }
-        play(item: queue[previousIndex], in: queue)
     }
 }
 
 extension PlayerViewModel {
     func seek(to time: TimeInterval) {
+        guard time.isFinite else { return }
         let target = max(0, min(duration, time))
+        overrideVideoResume()
         sectionSeek = nil
         currentTime = target
         guard !needsReload, pendingMediaLoad == nil else { return }
@@ -375,12 +354,13 @@ extension PlayerViewModel {
     }
 
     private func closeVideoSession() {
+        releaseTransientSession()
         playbackGeneration &+= 1
         musicAnalysis.reset()
         videoService.close()
         formatInfo = .empty
         currentItem = nil
-        queue = []
+        playbackQueue.clear()
         currentTime = 0
         duration = 0
         isPaused = false

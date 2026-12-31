@@ -292,12 +292,12 @@ extension IPhoneDeckLayoutUITests {
         playPause.tap()
         XCTAssertEqual(playPause.label, "Play")
         app.sliders["Playback Position"].adjust(toNormalizedSliderPosition: 0.5)
-        let secondLyric = app.staticTexts["Second lyric"]
+        let secondLyric = app.buttons["Second lyric"]
         let selected = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "selected == true"), object: secondLyric
         )
         wait(for: [selected], timeout: 5)
-        assertReadable(secondLyric, in: app.scrollViews.containing(.staticText, identifier: "Second lyric").firstMatch)
+        assertReadable(secondLyric, in: app.scrollViews["lyricsScrollView"])
 
         selectLandscapePage("Info", in: app, category: category)
         let information = app.scrollViews.containing(.staticText, identifier: "1").firstMatch

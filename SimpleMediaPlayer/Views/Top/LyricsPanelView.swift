@@ -6,7 +6,7 @@ struct LyricsPanelView: View {
     let listIndex: Int?
     let libraryService: LibraryService
     var page: PanelContent?
-    var playbackPlayer: PlayerViewModel?
+    let playbackPlayer: PlayerViewModel
     var browsingState: LibraryBrowsingState?
     /// Sheets can share page selection while keeping their nested editors locally presented.
     var contentSelection: Binding<PanelContent>?
@@ -15,12 +15,11 @@ struct LyricsPanelView: View {
     /// Editors presented outside this panel advance this so the information reloads after they close.
     var informationRevision = 0
     @Environment(\.usesTouchControls) var usesTouchControls
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.modelContext) var modelContext
     #if os(macOS)
     @Environment(\.openWindow) var openWindow
     #endif
-    @State private var loadedLyrics = LoadedLyrics()
+    @State private var loadedLyrics: LoadedLyrics?
     @State private var selectedContent = PanelContent.lyrics
     #if !os(macOS)
     @State var isArtworkPreviewPresented = false
@@ -33,7 +32,7 @@ struct LyricsPanelView: View {
     @State var informationLoadRequestID = UUID()
 
     var body: some View {
-        let lyricsSource = LyricsSource(itemID: item?.id, raw: item?.lyricsRaw)
+        let lyricsSource = LyricsSource(item: item, generation: playbackPlayer.playbackGeneration)
         VStack(alignment: .leading, spacing: 0) {
             if page == nil {
                 Picker("Panel Content", selection: selectedContentBinding) {
@@ -52,9 +51,9 @@ struct LyricsPanelView: View {
             }
             switch page ?? selectedContentBinding.wrappedValue {
             case .lyrics:
-                lyricsContent
+                lyricsContent(for: lyricsSource)
                     .task(id: item?.id) {
-                        guard let item else { return }
+                        guard let item, !item.isVideo else { return }
                         await libraryService.refreshMissingLyrics(for: item, in: modelContext)
                     }
             case .information:
@@ -66,7 +65,7 @@ struct LyricsPanelView: View {
         }
         .background(.background)
         .onChange(of: lyricsSource, initial: true) { _, source in
-            loadedLyrics = LoadedLyrics(itemID: source.itemID, parsed: LyricsParser.parse(source.raw))
+            loadedLyrics = LoadedLyrics(source: source, parsed: LyricsParser.parse(source.raw))
         }
         .onChange(of: browsingState?.infoItem?.id) { oldID, newID in
             if newID == nil, oldID == item?.id { Task { await reloadInformation() } }
@@ -106,43 +105,20 @@ struct LyricsPanelView: View {
         }
     }
 
-    private var lyricsContent: some View {
-        let parsed = loadedLyrics.parsed
-        let activeIndex = activeLyricIndex
-        return VStack(spacing: 0) {
-            ScrollViewReader { proxy in
+    private func lyricsContent(for source: LyricsSource) -> some View {
+        VStack(spacing: 0) {
+            if let loadedLyrics, loadedLyrics.source == source, let first = loadedLyrics.parsed.lines.first {
+                LyricsScrollView(source: source, parsed: loadedLyrics.parsed, player: playbackPlayer)
+                    // A reload or edit starts a fresh scroll view even when the active index is unchanged.
+                    .id(first.id)
+            } else {
                 ScrollView {
-                    if parsed.lines.isEmpty || item?.isVideo == true {
-                        Text("No lyrics available")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.top, 36)
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            // Iterate the indices directly so each playback clock update does not copy every line.
-                            ForEach(parsed.lines.indices, id: \.self) { index in
-                                let line = parsed.lines[index]
-                                Text(line.text.isEmpty ? " " : line.text)
-                                    .font(usesTouchControls ? .title3 : .system(size: 13))
-                                    .fontWeight(activeIndex == index ? .bold : .regular)
-                                    .foregroundStyle(activeIndex == index ? Color.accentColor : Color.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .id(index)
-                                    .accessibilityAddTraits(activeIndex == index ? .isSelected : [])
-                            }
-                        }
-                        .padding(14)
-                    }
-                }
-                .onChange(of: activeIndex, initial: true) { _, index in
-                    guard let index else { return }
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        proxy.scrollTo(index, anchor: .center)
-                    }
+                    Text("No lyrics available")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.top, 36)
                 }
             }
-            // Start each track at the top and run the initial active-line scroll after its lyrics load.
-            .id(loadedLyrics.itemID)
 
             if showsEditBar {
                 Divider()
@@ -151,14 +127,8 @@ struct LyricsPanelView: View {
         }
     }
 
-    private var activeLyricIndex: Int? {
-        guard loadedLyrics.itemID == item?.id, loadedLyrics.parsed.hasTimeTags,
-              let playbackTime = playbackPlayer?.currentTime else { return nil }
-        return loadedLyrics.parsed.activeLineIndex(at: playbackTime)
-    }
-
     private var lyricsButtonTitle: LocalizedStringKey {
-        loadedLyrics.parsed.lines.isEmpty ? "Add Lyrics…" : "Edit Lyrics…"
+        loadedLyrics?.parsed.lines.isEmpty == false ? "Edit Lyrics…" : "Add Lyrics…"
     }
 
     #if !os(macOS)
@@ -244,14 +214,9 @@ struct LyricsPanelView: View {
 
 }
 
-private struct LyricsSource: Equatable {
-    let itemID: UUID?
-    let raw: String?
-}
-
 private struct LoadedLyrics {
-    var itemID: UUID?
-    var parsed = ParsedLyrics(lines: [], hasTimeTags: false)
+    let source: LyricsSource
+    let parsed: ParsedLyrics
 }
 
 private extension LyricsPanelView {

@@ -7,6 +7,9 @@
 
 import SwiftUI
 import SwiftData
+#if os(macOS)
+import AppKit
+#endif
 
 struct ContentView: View {
     let libraryService: LibraryService
@@ -28,6 +31,9 @@ struct ContentView: View {
             #endif
             #if os(macOS)
             .syncsDockIcon()
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                player.saveVideoPosition()
+            }
             #endif
             .task {
                 #if os(macOS)

@@ -15,6 +15,34 @@ struct AudioPlaybackSegmentTests {
         }
     }
 
+    @Test(arguments: [PlaybackQueue.RepeatMode.one, .all])
+    func emptyAudioFailsPreparationInsteadOfRepeating(_ mode: PlaybackQueue.RepeatMode) async throws {
+        let source = try PitchProcessingSource(sampleRate: 48_000, channelCount: 1, samples: [0])
+        defer { source.remove() }
+        try extendSilentCAF(source.url, to: 0)
+        // Hold any erroneous finish so a regression cannot spin through the same queue entry.
+        let notifications = HeldFinishNotifications()
+        let analyzer = SpectrumAnalyzer()
+        let engine = AudioEngineService(
+            analyzer: analyzer, deliverFinishNotification: { notifications.enqueue($0) }
+        )
+        let item = MediaItem(
+            title: "Empty", duration: 30, isVideo: false, bookmarkData: Data(), fileName: source.url.lastPathComponent
+        )
+        let player = PlayerViewModel(
+            libraryService: FakeMediaURLResolver(urlsByID: [item.id: source.url]), analyzer: analyzer,
+            audioEngine: engine, videoService: FakeVideoService(), startsClock: false
+        )
+        defer { player.clearCurrentItem() }
+        player.playbackQueue.repeatMode = mode
+        player.play(item: item, in: [item])
+        try await waitUntil { player.errorMessage != nil || notifications.pendingCount > 0 }
+        #expect(notifications.pendingCount == 0)
+        #expect(player.errorMessage == CocoaError(.fileReadCorruptFile).localizedDescription)
+        #expect(player.needsReload && player.canResume)
+        #expect(player.currentItem === item)
+    }
+
     @Test func exactLimitNeedsNoExtraSegment() {
         var segments = AudioPlaybackSegments(nextFrame: 42, length: 42 + limit, maximumFrameCount: .max)
         #expect(segments.next() == .init(startFrame: 42, frameCount: .max, isLast: true))

@@ -125,6 +125,7 @@ struct FullScreenVideoView: View {
             closeButton.padding(18)
             #endif
         }
+        .modifier(VideoResumePrompt(player: player))
     }
 
     #if os(iOS)

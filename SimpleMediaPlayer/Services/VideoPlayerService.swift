@@ -16,39 +16,51 @@ final class VideoPlayerService {
     private(set) var player = AVPlayer()
     private let analyzer: SpectrumAnalyzer
     private let deliverFinishNotification: PlaybackFinishDelivery
+    private let formatLoader: VideoFormatLoader
+    @ObservationIgnored private var formatTask: Task<Void, Never>?
     private var playbackRequest: PlaybackRequest?
     @ObservationIgnored private var statusObservations: [NSKeyValueObservation] = []
     private var audioTapProcessor: VideoAudioTapProcessor?
     private var equalizerSettings = EqualizerSettings.flat
     private var loadGeneration = 0
     private var seekGeneration = 0
-    private var seekPending = false
+    private var pendingSeekTime: TimeInterval?
 
     var currentTime: TimeInterval {
+        // Until the latest seek completes, pausing or leaving the video must save the target,
+        // not AVPlayer's clock from before the seek.
+        if let pendingSeekTime { return pendingSeekTime }
         let time = player.currentTime().seconds
         return time.isFinite ? max(0, time) : 0
     }
     var duration: TimeInterval = 0
+    // Pause invalidates the pending callback, but the movie still reached its end.
+    private(set) var hasReachedNaturalEnd = false
     var onFinished: (() -> Void)?
     var onError: (@MainActor (String) -> Void)?
     var onFormatLoaded: (@MainActor (MediaFormatInfo) -> Void)?
 
     init(
         analyzer: SpectrumAnalyzer,
+        formatLoader: VideoFormatLoader = .asset,
         deliverFinishNotification: @escaping PlaybackFinishDelivery = { notification in
             Task { @MainActor in notification() }
         }
     ) {
         self.analyzer = analyzer
+        self.formatLoader = formatLoader
         self.deliverFinishNotification = deliverFinishNotification
     }
 
     func load(url: URL) async {
+        formatTask?.cancel()
+        formatTask = nil
         loadGeneration += 1
         statusObservations.removeAll()
         pause()
         duration = 0
-        seekPending = false
+        hasReachedNaturalEnd = false
+        pendingSeekTime = nil
         seekGeneration &+= 1
         let generation = loadGeneration
         let asset = AVURLAsset(url: url)
@@ -67,10 +79,20 @@ final class VideoPlayerService {
         let loadedDuration = (try? await asset.load(.duration).seconds) ?? 0
         guard generation == loadGeneration else { return }
         duration = loadedDuration.isFinite && loadedDuration > 0 ? loadedDuration : 0
-        let formatInfo = await Self.formatInfo(for: asset, url: url, duration: duration)
-        guard generation == loadGeneration else { return }
         guard item.status != .failed, player.status != .failed else { return failPlayback() }
-        onFormatLoaded?(formatInfo)
+
+        // Only the audio tap and the duration used for seeking belong to playback preparation.
+        // The same paused item can still receive details. Closing or replacing it invalidates them.
+        let itemID = ObjectIdentifier(item)
+        formatTask = Task.detached(
+            executorPreference: BlockingWorkExecutor.shared, priority: .utility
+        ) { [weak self, formatLoader, duration] in
+            await formatLoader.read(asset, duration) { [weak self] info in
+                guard let self, !Task.isCancelled, generation == loadGeneration,
+                      let current = player.currentItem, ObjectIdentifier(current) == itemID else { return }
+                onFormatLoaded?(info)
+            }
+        }
     }
 
     // Status belongs to the load, including while paused. Replacing the item starts preparation.
@@ -126,6 +148,7 @@ final class VideoPlayerService {
 
     private func receivedEnd(of itemID: ObjectIdentifier, generation: Int, requestID: UUID, failure: Error? = nil) {
         guard playbackRequest?.id == requestID else { return }
+        if playbackRequest?.reachedEnd == false { hasReachedNaturalEnd = failure == nil }
         playbackRequest?.reachedEnd = true
         deliverFinishNotification { [weak self] in
             guard let self, playbackRequest?.id == requestID, loadGeneration == generation,
@@ -148,7 +171,7 @@ final class VideoPlayerService {
             return failPlayback()
         }
         observePlaybackEnd()
-        audioTapProcessor?.state.setActive(!seekPending)
+        audioTapProcessor?.state.setActive(pendingSeekTime == nil)
         player.play()
     }
 
@@ -168,6 +191,8 @@ final class VideoPlayerService {
     }
 
     func stop() {
+        formatTask?.cancel()
+        formatTask = nil
         pause()
         seek(to: 0)
     }
@@ -182,12 +207,13 @@ final class VideoPlayerService {
     }
 
     func seek(to time: TimeInterval) {
+        hasReachedNaturalEnd = false
         let resumeFromEnd = playbackRequest?.reachedEnd == true
         if playbackRequest != nil { observePlaybackEnd() }
         let processor = audioTapProcessor
         processor?.state.setActive(false)
         seekGeneration &+= 1
-        seekPending = true
+        pendingSeekTime = time
         let request = seekGeneration
         let generation = loadGeneration
         player.seek(
@@ -196,7 +222,7 @@ final class VideoPlayerService {
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self, generation == self.loadGeneration, request == self.seekGeneration else { return }
-                self.seekPending = false
+                self.pendingSeekTime = nil
                 processor?.state.setActive(self.playbackRequest != nil)
             }
         }
@@ -224,65 +250,6 @@ final class VideoPlayerService {
         audioMix.inputParameters = [parameters]
         item.audioMix = audioMix
         return processor
-    }
-
-    private static func formatInfo(for asset: AVURLAsset, url: URL, duration: TimeInterval) async -> MediaFormatInfo {
-        var sampleRateHz: Double?
-        var bitrateKbps: Int?
-        if let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first {
-            if let formatDescriptions = try? await audioTrack.load(.formatDescriptions),
-               let formatDescription = formatDescriptions.first,
-               let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)?.pointee,
-               streamDescription.mSampleRate > 0 {
-                sampleRateHz = streamDescription.mSampleRate
-            }
-            if let dataRate = try? await audioTrack.load(.estimatedDataRate) {
-                bitrateKbps = kbps(fromBitsPerSecond: Double(dataRate))
-            }
-        }
-
-        var videoFrameRateFps: Double?
-        if let videoTrack = try? await asset.loadTracks(withMediaType: .video).first,
-           let frameRate = try? await videoTrack.load(.nominalFrameRate),
-           frameRate > 0 {
-            videoFrameRateFps = Double(frameRate)
-        }
-
-        return MediaFormatInfo(
-            sampleRateHz: sampleRateHz,
-            bitrateKbps: bitrateKbps,
-            videoFrameRateFps: videoFrameRateFps,
-            totalBitrateKbps: await totalBitrateKbps(for: asset, url: url, duration: duration)
-        )
-    }
-
-    private static func totalBitrateKbps(for asset: AVURLAsset, url: URL, duration: TimeInterval) async -> Int? {
-        if let tracks = try? await asset.load(.tracks) {
-            var totalBitsPerSecond = 0.0
-            for track in tracks {
-                if let dataRate = try? await track.load(.estimatedDataRate), dataRate > 0 {
-                    totalBitsPerSecond += Double(dataRate)
-                }
-            }
-
-            if let bitrateKbps = kbps(fromBitsPerSecond: totalBitsPerSecond) {
-                return bitrateKbps
-            }
-        }
-
-        guard duration > 0,
-              let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
-              fileSize > 0
-        else {
-            return nil
-        }
-        return kbps(fromBitsPerSecond: Double(fileSize) * 8 / duration)
-    }
-
-    private static func kbps(fromBitsPerSecond bitsPerSecond: Double) -> Int? {
-        guard bitsPerSecond.isFinite, bitsPerSecond > 0 else { return nil }
-        let value = Int((bitsPerSecond / 1000).rounded())
-        return value > 0 ? value : nil
     }
 }
 

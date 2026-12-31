@@ -964,6 +964,16 @@
         }
       }
     },
+    "Clear Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューをクリア"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "ja" : {
@@ -2133,6 +2143,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "フラットにする"
+          }
+        }
+      }
+    },
+    "Follow Current Line" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の行に戻る"
           }
         }
       }
@@ -3615,6 +3635,26 @@
         }
       }
     },
+    "Play Last" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後に再生"
+          }
+        }
+      }
+    },
+    "Play Next" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次に再生"
+          }
+        }
+      }
+    },
     "Play or import songs from your Music library" : {
       "localizations" : {
         "ja" : {
@@ -3911,6 +3951,26 @@
         }
       }
     },
+    "Queue is Empty" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューは空です"
+          }
+        }
+      }
+    },
+    "Queue options for %lld, %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld番目、%@のキュー操作"
+          }
+        }
+      }
+    },
     "QuickTime Metadata" : {
       "localizations" : {
         "ja" : {
@@ -3985,6 +4045,16 @@
         }
       }
     },
+    "Remove from Queue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューから取り除く"
+          }
+        }
+      }
+    },
     "Rename" : {
       "localizations" : {
         "ja" : {
@@ -4001,6 +4071,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "プレイリスト名を変更"
+          }
+        }
+      }
+    },
+    "Repeat Off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リピートオフ"
+          }
+        }
+      }
+    },
+    "Repeat All" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全曲リピート"
+          }
+        }
+      }
+    },
+    "Repeat One" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1曲リピート"
           }
         }
       }
@@ -4081,6 +4181,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "標準に戻す"
+          }
+        }
+      }
+    },
+    "Resume from %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@から再生"
+          }
+        }
+      }
+    },
+    "Resume Video?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画を続きから再生しますか？"
           }
         }
       }
@@ -4284,6 +4404,16 @@
         }
       }
     },
+    "Seek to %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に移動"
+          }
+        }
+      }
+    },
     "Select" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4387,6 +4517,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ビデオを表示"
+          }
+        }
+      }
+    },
+    "Shuffle On" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シャッフルオン"
+          }
+        }
+      }
+    },
+    "Shuffle Off" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シャッフルオフ"
           }
         }
       }
@@ -4527,6 +4677,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "速度"
+          }
+        }
+      }
+    },
+    "Start from Beginning" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "先頭から再生"
           }
         }
       }

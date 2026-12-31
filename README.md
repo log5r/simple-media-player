@@ -14,6 +14,16 @@ It supports importing audio and video files, browsing a local library, playlist 
 The [embedded audio metadata support matrix](docs/embedded-audio-metadata.md) ([日本語](docs/embedded-audio-metadata.ja.md)) describes supported fields and formats.
 See [extended audio formats](docs/extended-audio-formats.md) ([日本語](docs/extended-audio-formats.ja.md)) for WMA, WavPack, Monkey's Audio, and Musepack playback, caching, and limitations.
 
+## Up Next, timed lyrics, and video resume
+
+Choose **Play Next** or **Play Last** from a track’s menu to queue it, even if it’s already in the queue. Open **Up Next** in the Mac or iPad toolbar or on the iPhone deck. Use the menu beside an upcoming track to move or remove that occurrence. Your library and saved playlists stay unchanged. **Clear Queue** stops playback and removes all entries, including the current one.
+
+Shuffle reorders the tracks after the current one. If Repeat All is on, Shuffle also reorders the tracks that play after the queue wraps. Turning Shuffle off restores the original order with additions and removals applied. Repeat cycles through Off, All, and One. You can still skip to the next track while repeating one track.
+
+Select a timed lyric to jump to that line. Paused playback stays paused. After scrolling manually, choose **Follow Current Line** to resume automatic scrolling.
+
+When you reopen an unfinished library video, choose whether to resume or start from the beginning. Finishing the video or deleting it from the library clears the saved position.
+
 ## iPhone Duo
 
 On the open inner display, the app uses the sidebar, media list, details panel, and LED playback panel. Smaller windows and the closed outer display use the iPhone tabs and deck. Playback and library navigation continue across layout changes. [Layout and verification](docs/iphone-duo.md) describe the supported behavior and Simulator checks.
@@ -114,8 +124,8 @@ protected or cloud-only items are not available.
 
 - **Play from Music…** exports one song to a temporary copy and plays it with
   the app's own player, so the equalizer, key and speed controls, visualizers,
-  and music analysis work as usual. Nothing is added to the library; the
-  temporary copy is removed when playback moves to other media or is cleared.
+  and music analysis work as usual. Nothing is added to the library. The app
+  removes the temporary copy when you replace or clear the queue that contains it.
   Editing, copying, and AAC conversion are disabled for such songs.
 - **Import from Music…** exports the selected songs into the app's media
   directory and registers them as regular library items. AAC, Apple Lossless,

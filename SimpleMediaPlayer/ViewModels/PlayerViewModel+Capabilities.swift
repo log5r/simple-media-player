@@ -28,17 +28,7 @@ extension PlayerViewModel {
         currentItem != nil
     }
 
-    var canSkipToNext: Bool {
-        guard let currentItem, let index = queue.firstIndex(where: { $0.id == currentItem.id }) else {
-            return false
-        }
-        return queue.indices.contains(queue.index(after: index))
-    }
+    var canSkipToNext: Bool { playbackQueue.nextIndex != nil }
 
-    var canSkipToPrevious: Bool {
-        guard let currentItem, let index = queue.firstIndex(where: { $0.id == currentItem.id }) else {
-            return false
-        }
-        return index > queue.startIndex
-    }
+    var canSkipToPrevious: Bool { playbackQueue.previousIndex != nil }
 }

@@ -90,6 +90,7 @@ extension PlayerViewModel {
     func setInBackground(_ background: Bool) {
         guard isInBackground != background else { return }
         isInBackground = background
+        if background { saveVideoPosition() }
         updateVisualizationSuspension()
         guard isPlaying else { return }
         updateClock()

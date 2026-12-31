@@ -2,6 +2,43 @@
 import UIKit
 import XCTest
 
+extension XCTestCase {
+    /// Opt in on a simulator with TEST_RUNNER_PLAYBACK_VOICEOVER_TESTS=1.
+    @MainActor func withPlaybackVoiceOver(_ actions: () throws -> Void) throws {
+        guard ProcessInfo.processInfo.environment["PLAYBACK_VOICEOVER_TESTS"] == "1" else {
+            return try actions()
+        }
+        let service = XCUIDevice.shared.voiceOverService
+        let wasEnabled = service.isEnabled
+        if !wasEnabled {
+            addTeardownBlock { @MainActor in
+                if service.isEnabled { try service.disable() }
+            }
+            try service.enable()
+        }
+        defer {
+            if !wasEnabled { XCTAssertNoThrow(try service.disable()) }
+        }
+        try actions()
+    }
+}
+
+extension XCUIElement {
+    @MainActor func activatePlaybackControl(saying text: String) throws {
+        guard ProcessInfo.processInfo.environment["PLAYBACK_VOICEOVER_TESTS"] == "1" else { return tap() }
+        tap()
+        let service = XCUIDevice.shared.voiceOverService
+        let spoken = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let utterance = try? service.currentSpeech().utterance else { return false }
+            return utterance.localizedCaseInsensitiveContains(text)
+        }, object: nil)
+        guard XCTWaiter.wait(for: [spoken], timeout: 5) == .completed else {
+            return XCTFail("Expected \(text), heard \((try? service.currentSpeech().utterance) ?? "no speech")")
+        }
+        doubleTap()
+    }
+}
+
 /// Select Closed portrait in Device Hub and set DUO_VOICEOVER_TESTS=1 for the test runner.
 final class ClosedDuoAccessibilityUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -76,7 +113,12 @@ final class ClosedDuoAccessibilityUITests: XCTestCase {
         let lyrics = app.buttons["phonePage.Lyrics"]
         try focus(lyrics, saying: "Lyrics", voiceOver: voiceOver)
         lyrics.doubleTap()
-        XCTAssertTrue(app.staticTexts["First lyric"].waitForExistence(timeout: 5))
+        let second = app.buttons["Second lyric"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        try focus(second, saying: "Second lyric", voiceOver: voiceOver)
+        second.doubleTap()
+        XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertEqual(playPause.label, "Play")
         try focus(app.buttons["Edit Lyrics…"], saying: "Edit Lyrics", voiceOver: voiceOver)
         try focus(close, saying: "Close", voiceOver: voiceOver)
         close.doubleTap()
