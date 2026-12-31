@@ -13,6 +13,8 @@ import SwiftUI
 struct SimpleMediaPlayerApp: App {
     @State private var libraryService: LibraryService
     @State private var player: PlayerViewModel
+    // WindowGroup can create multiple scenes. All of them control this one local session.
+    private let nowPlaying = NowPlayingPublisher()
     @State private var isImporterPresented = false
     @State private var libraryPreparation: LibraryPreparation
     // Read in the App, this is the aggregate of all scenes: background only when every scene is.
@@ -34,7 +36,12 @@ struct SimpleMediaPlayerApp: App {
             libraryService.resumePendingFileRemovals(in: container)
         }))
         _libraryService = State(initialValue: libraryService)
-        _player = State(initialValue: PlayerViewModel(libraryService: libraryService))
+        let player = PlayerViewModel(libraryService: libraryService)
+        #if DEBUG && os(iOS)
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-muted-video") { player.setVolume(0) }
+        #endif
+        _player = State(initialValue: player)
+        player.nowPlayingPublisher = nowPlaying
     }
 
     #if DEBUG

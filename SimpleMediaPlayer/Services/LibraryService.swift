@@ -35,6 +35,7 @@ final class LibraryService {
     @ObservationIgnored nonisolated let temporaryDirectoryURL: URL
     @ObservationIgnored let artworkProcessor: ArtworkProcessor
     @ObservationIgnored let artworkLoader: LibraryArtworkLoader
+    @ObservationIgnored let videoThumbnails = VideoThumbnailLoader()
     @ObservationIgnored let lyricsReader: EmbeddedLyricsReader
     @ObservationIgnored let musicMetadataProvider: MusicLibraryMetadataProvider
     @ObservationIgnored let editabilityChecker: EmbeddedMetadataEditabilityChecker

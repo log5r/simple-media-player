@@ -44,6 +44,7 @@ extension PlayerViewModel {
             currentTime = clockTimeAfterSectionSeek(audioEngine.currentTime)
             if duration <= 0, audioEngine.duration > 0 { duration = audioEngine.duration }
         }
+        if isPaused, nowPlayingPosition.elapsed != currentTime { anchorNowPlaying() }
     }
 
     func acceptAudioFrame(_ frame: AudioFrameData) {
@@ -95,7 +96,10 @@ extension PlayerViewModel {
         guard isPlaying else { return }
         updateClock()
         // The 1 Hz clock may be up to a second behind; show the current position at once.
-        if background == false { synchronizePlaybackClock() }
+        if background == false {
+            synchronizePlaybackClock()
+            nowPlayingPublisher?.publish(self)
+        }
     }
 
     func updateVisualizationSuspension() {

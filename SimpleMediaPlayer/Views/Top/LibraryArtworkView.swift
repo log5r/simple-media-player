@@ -4,11 +4,48 @@ import SwiftUI
 
 struct LibraryItemArtworkView: View {
     let item: MediaItem
+    let libraryService: LibraryService
 
     var body: some View {
-        LibraryArtworkView(artworkID: item.artworkID, isVideo: item.isVideo, maxPixelSize: 96)
-            .frame(width: 22, height: 22)
-            .clipShape(.rect(cornerRadius: 3))
+        Group {
+            if item.needsVideoThumbnail {
+                let target = MediaFileTarget(item)
+                LibraryVideoThumbnailView(target: target, libraryService: libraryService)
+                    .id(target.reference)
+            } else {
+                LibraryArtworkView(artworkID: item.artworkID, isVideo: item.isVideo, maxPixelSize: 96)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .clipShape(.rect(cornerRadius: 3))
+    }
+}
+
+private struct LibraryVideoThumbnailView: View {
+    let target: MediaFileTarget
+    let libraryService: LibraryService
+    @State private var image: CGImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(image, scale: 1, label: Text("Video thumbnail"))
+                    .resizable()
+                    .scaledToFill()
+                    .accessibilityIdentifier("libraryVideoThumbnail")
+            } else {
+                Image(systemName: "film")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Video")
+            }
+        }
+        .task(priority: .utility) {
+            let result = await libraryService.videoThumbnails.image(for: target, in: libraryService)
+            guard !Task.isCancelled, target.isCurrent(in: libraryService),
+                  target.item.needsVideoThumbnail else { return }
+            image = result
+        }
+        .onDisappear { image = nil }
     }
 }
 

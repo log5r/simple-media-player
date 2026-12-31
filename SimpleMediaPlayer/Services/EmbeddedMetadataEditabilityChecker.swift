@@ -1,7 +1,7 @@
 import Foundation
 
 /// The persisted location of a library file, captured on the main actor so workers can resolve it.
-nonisolated struct MediaFileReference: Sendable {
+nonisolated struct MediaFileReference: Hashable, Sendable {
     let id: UUID
     let bookmarkData: Data
     let fileName: String

@@ -103,6 +103,32 @@ struct ArtworkProcessingTests {
         expectWorkerProcessing(probe, input: input)
     }
 
+    @Test func embeddedVideoArtworkAndItsRemovalSuppressThumbnailsAfterReload() async throws {
+        try await withTemporaryArtworkStorage { directory in
+            let source = directory.url.appendingPathComponent("source.mp4")
+            try makeAudioWithArtwork(at: source, artwork: makeArtwork(width: 128, height: 128))
+            let container = try directory.makeContainer()
+            let service = LibraryService(mediaDirectoryURL: directory.url)
+            let context = container.mainContext
+            await service.importFiles(from: [source], into: context, existingItems: [])
+            let item = try #require(context.fetch(FetchDescriptor<MediaItem>()).first)
+            #expect(item.isVideo && item.hasArtwork)
+            #expect(!item.needsVideoThumbnail)
+
+            var draft = MediaMetadataEditDraft(item: item)
+            draft.editsTextMetadata = false
+            draft.editsArtwork = true
+            draft.artworkData = nil
+            try await service.updateEmbeddedMetadata(for: item, draft: draft, in: context)
+
+            let reloaded = ModelContext(container)
+            let saved = try #require(reloaded.fetch(FetchDescriptor<MediaItem>()).first)
+            #expect(saved.hasEditedArtwork && !saved.hasArtwork)
+            #expect(!saved.needsVideoThumbnail)
+            #expect(try await service.editableMetadataDraft(for: saved).artworkData == nil)
+        }
+    }
+
     @Test func metadataDraftProcessesEmbeddedArtworkOnWorker() async throws {
         let directory = try ArtworkTestDirectory()
         defer { directory.remove() }

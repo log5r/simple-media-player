@@ -697,6 +697,26 @@
         }
       }
     },
+    "Audio and Subtitles" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声と字幕"
+          }
+        }
+      }
+    },
+    "Audio Track" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声トラック"
+          }
+        }
+      }
+    },
     "Audio Visualizer" : {
       "localizations" : {
         "ja" : {
@@ -4691,6 +4711,16 @@
         }
       }
     },
+    "Start Picture in Picture" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピクチャ・イン・ピクチャを開始"
+          }
+        }
+      }
+    },
     "Stereo Spectrum" : {
       "localizations" : {
         "ja" : {
@@ -4711,6 +4741,16 @@
         }
       }
     },
+    "Stop Picture in Picture" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピクチャ・イン・ピクチャを終了"
+          }
+        }
+      }
+    },
     "Stopped" : {
       "localizations" : {
         "ja" : {
@@ -4727,6 +4767,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "スタジオ"
+          }
+        }
+      }
+    },
+    "Subtitles" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕"
           }
         }
       }
@@ -5206,6 +5256,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ビデオは再生中です"
+          }
+        }
+      }
+    },
+    "Video thumbnail" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビデオのサムネイル"
           }
         }
       }

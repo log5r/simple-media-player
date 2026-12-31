@@ -158,8 +158,8 @@ extension LibraryService {
         }
         if draft.editsArtwork {
             item.artworkData = draft.artworkData
-            // Unwritable formats keep the edit only on the item, so it must outrank the file's artwork.
-            if canWriteMetadata == false { item.hasEditedArtwork = true }
+            // On video, remember an explicit removal even when it was also written to the file.
+            if !canWriteMetadata || item.isVideo { item.hasEditedArtwork = true }
         }
         if draft.editsLyrics {
             item.setEditedLyrics(draft.lyrics, embeddedInFile: canWriteMetadata)

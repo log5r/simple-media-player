@@ -13,24 +13,16 @@ actor LibraryArtworkLoader {
         let pixelSize: Int
     }
 
-    private struct Entry {
-        let image: CGImage
-        let cost: Int
-        var lastAccess: UInt64
-    }
-
-    private let byteLimit: Int
     private let read: @Sendable (UUID, ModelContainer) throws -> Data?
-    private var entries: [Key: Entry] = [:]
-    private var access: UInt64 = 0
-    private(set) var cachedByteCount = 0
-    var cachedImageCount: Int { entries.count }
+    private var cache: ThumbnailCache<Key>
+    var cachedByteCount: Int { cache.cachedByteCount }
+    var cachedImageCount: Int { cache.cachedImageCount }
 
     init(
         byteLimit: Int = 32 * 1_024 * 1_024,
         read: @escaping @Sendable (UUID, ModelContainer) throws -> Data? = LibraryArtworkLoader.readData
     ) {
-        self.byteLimit = max(0, byteLimit)
+        cache = ThumbnailCache(byteLimit: byteLimit)
         self.read = read
     }
 
@@ -58,12 +50,7 @@ actor LibraryArtworkLoader {
         try Task.checkCancellation()
         let pixelSize = min(max(maxPixelSize, 1), 600)
         let key = Key(container: ObjectIdentifier(container), artworkID: artworkID, pixelSize: pixelSize)
-        access &+= 1
-        if var entry = entries[key] {
-            entry.lastAccess = access
-            entries[key] = entry
-            return entry.image
-        }
+        if let image = cache.image(for: key) { return image }
 
         let image: CGImage? = try autoreleasepool {
             guard let data = try pendingData ?? read(artworkID, container),
@@ -78,16 +65,7 @@ actor LibraryArtworkLoader {
         }
         try Task.checkCancellation()
         guard let image else { return nil }
-        let cost = image.bytesPerRow * image.height
-        if cost <= byteLimit {
-            while cachedByteCount + cost > byteLimit,
-                  let oldest = entries.min(by: { $0.value.lastAccess < $1.value.lastAccess }) {
-                cachedByteCount -= oldest.value.cost
-                entries[oldest.key] = nil
-            }
-            entries[key] = Entry(image: image, cost: cost, lastAccess: access)
-            cachedByteCount += cost
-        }
+        cache.insert(image, for: key)
         return image
     }
 

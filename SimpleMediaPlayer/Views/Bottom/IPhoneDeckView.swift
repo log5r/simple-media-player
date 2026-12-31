@@ -25,6 +25,7 @@ struct IPhoneDeckView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.videoRestoration) private var libraryRestoration
     @State private var page = IPhoneDeckPage.display
     @State private var showsAdjustments = false
     @State private var infoItem: MediaItem?
@@ -59,6 +60,7 @@ struct IPhoneDeckView: View {
                             + IPhoneDeckLayout.bottomPadding
                     ) { pageSwitcher }
                 }
+                .accessibilityHidden(showsVideoFullScreen)
             }
             .background(palette.panelBackground.ignoresSafeArea())
             // Read inside the stack, which may not pass its content's preferences outward.
@@ -67,6 +69,7 @@ struct IPhoneDeckView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { deckToolbar }
         }
+        .modifier(SeekPreviewOverlay())
         .accessibilityIdentifier("phoneDeck")
         .modifier(VideoResumePrompt(player: player, isVisible: !showsVideoFullScreen))
         .sheet(isPresented: $showsAdjustments, onDismiss: {
@@ -97,6 +100,7 @@ struct IPhoneDeckView: View {
             )
         }
         .fullScreenCover(isPresented: $showsVideoFullScreen) { FullScreenVideoView(player: player) }
+        .environment(\.videoRestoration, deckRestoration)
         .alert("Create AAC Version", isPresented: Binding(
             get: { showsAACResult && isPresented },
             set: { if !$0 && isPresented { showsAACResult = false } }
@@ -108,6 +112,18 @@ struct IPhoneDeckView: View {
         }
         .onChange(of: player.isVideoMode) { _, isVideo in
             if !isVideo { showsVideoFullScreen = false }
+        }
+    }
+
+    private var deckRestoration: VideoInterfaceRestoration {
+        let cover = $showsVideoFullScreen
+        return VideoInterfaceRestoration { [deck = $isPresented, page = $page, libraryRestoration] fullScreen in
+            if deck.wrappedValue {
+                page.wrappedValue = .display
+                if fullScreen { cover.wrappedValue = true }
+            } else {
+                libraryRestoration.restore(fullScreen)
+            }
         }
     }
 

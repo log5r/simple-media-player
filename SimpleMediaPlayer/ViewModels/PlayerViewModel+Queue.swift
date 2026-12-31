@@ -2,6 +2,14 @@ import Foundation
 import SwiftData
 
 extension PlayerViewModel {
+    func isTransientItem(_ item: MediaItem) -> Bool {
+        transientSession?.contains(item.id) == true
+    }
+
+    var isPlayingTransientItem: Bool {
+        currentItem.map(isTransientItem) == true
+    }
+
     func enqueue(_ item: MediaItem, at placement: PlaybackQueue.Placement) {
         guard !item.isDeleted else { return }
         playbackQueue.insert(item, at: placement)

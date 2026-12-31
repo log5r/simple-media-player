@@ -23,7 +23,7 @@ nonisolated final class MediaItem {
     // Older stores have no save location, even for some lyrics predating the edit marker.
     var lyricsEmbeddedInFile: Bool = false
     var hasEditedTextMetadata: Bool = false
-    // Stored artwork that could not be written into the file stays authoritative over the file's own.
+    // Library-only edits and video artwork edits (including removal) outrank embedded and generated images.
     var hasEditedArtwork: Bool = false
     // Preserve tag values independently of title/artist/album display fallbacks.
     var editedTitle: String?

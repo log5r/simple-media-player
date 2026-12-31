@@ -225,7 +225,7 @@ extension MediaListView {
                 .monospacedDigit()
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .artwork:
-            LibraryItemArtworkView(item: row.item)
+            LibraryItemArtworkView(item: row.item, libraryService: libraryService)
         case .title:
             tableTitle(row)
         case .duration:

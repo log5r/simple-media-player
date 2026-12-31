@@ -137,7 +137,7 @@ struct IPhoneTrackListView: View {
                             Image(systemName: browsingState.bulkSelection.contains(item.id)
                                   ? "checkmark.circle.fill" : "circle")
                         }
-                        LibraryItemArtworkView(item: item)
+                        LibraryItemArtworkView(item: item, libraryService: libraryService)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.title).foregroundStyle(.primary).lineLimit(1)
                             Text(item.displayArtist).font(.caption).foregroundStyle(.secondary).lineLimit(1)

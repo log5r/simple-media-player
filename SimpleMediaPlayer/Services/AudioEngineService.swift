@@ -76,6 +76,10 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     var activePlaybackRequestID = UUID()
 
     var onFinished: (@MainActor () -> Void)?
+    var onOutputStarted: (@MainActor () -> Void)?
+    var hasStartedOutput: Bool {
+        stateLock.withLock { displayIsPlaying && analysisStartTime != nil }
+    }
     var onError: (@MainActor (AudioPlaybackFailure) -> Void)?
     var onFormatLoaded: (@MainActor (_ duration: TimeInterval, _ formatInfo: MediaFormatInfo) -> Void)?
 

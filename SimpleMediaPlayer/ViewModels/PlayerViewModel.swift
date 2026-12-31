@@ -5,7 +5,10 @@ import Observation
 @MainActor
 @Observable
 final class PlayerViewModel {
-    private(set) var playbackTarget: MediaFileTarget?
+    private(set) var playbackTarget: MediaFileTarget? {
+        didSet { if playbackTarget == nil { nowPlayingPublisher?.clear() } }
+    }
+    @ObservationIgnored weak var nowPlayingPublisher: NowPlayingPublisher?
     var currentItem: MediaItem? {
         get { playbackTarget?.item }
         set { playbackTarget = newValue.map(MediaFileTarget.init) }
@@ -19,9 +22,16 @@ final class PlayerViewModel {
     var queuePosition: Int? { playbackQueue.currentIndex.map { $0 + 1 } }
     var videoResume = VideoResumeState.idle
     private(set) var isPaused = false
+    var interruption: PlaybackIdentity?
+    var nowPlayingPosition = NowPlayingPosition()
+    @ObservationIgnored var videoOutputObservation: NSKeyValueObservation?
     var isPlaying = false {
         didSet {
             if isPlaying { isPaused = false }
+            if !isPlaying {
+                videoOutputObservation = nil
+                anchorNowPlaying()
+            }
             guard isPlaying != oldValue else { return }
             updateAudioPreload()
             audioFrame.isPlaying = isPlaying
@@ -30,11 +40,14 @@ final class PlayerViewModel {
             updateClock()
         }
     }
-    private(set) var playbackGeneration: UInt64 = 0
-    /// Advances on every transport action, including pause and resume, which keep `playbackGeneration`.
-    /// A deferred playback request compares it so a pause/resume pair in between is not mistaken for
-    /// an unchanged state.
-    private(set) var transportGeneration: UInt64 = 0
+    let pictureInPicture = PictureInPictureSession()
+    private(set) var playbackGeneration: UInt64 = 0 {
+        didSet { pictureInPicture.invalidate() }
+    }
+    /// Pause and resume also invalidate deferred actions, even if the same item is playing again.
+    private(set) var transportGeneration: UInt64 = 0 {
+        didSet { interruption = nil }
+    }
     @ObservationIgnored private(set) var deferredPlaybackRequestID: UUID?
     @ObservationIgnored private let playbackClock = PlaybackClock()
     var currentTime: TimeInterval {
@@ -109,6 +122,9 @@ final class PlayerViewModel {
             audioSession: .system()
         )
         libraryService.onItemsRemoved = { [weak self] ids in self?.removeDeletedItems(ids) }
+        #if os(iOS)
+        audioSession.notifications = PlaybackSessionNotifications(player: self)
+        #endif
     }
 
     init(
@@ -152,6 +168,7 @@ extension PlayerViewModel {
     /// track, or clearing the player supersedes it, so only the latest selection, across all scenes,
     /// can still apply its result.
     func beginDeferredPlaybackRequest() -> DeferredPlaybackRequest {
+        interruption = nil
         let request = DeferredPlaybackRequest(id: UUID(), transportGeneration: transportGeneration)
         deferredPlaybackRequestID = request.id
         return request
@@ -179,15 +196,8 @@ extension PlayerViewModel {
         play(item: first, in: session.items)
     }
 
-    func isTransientItem(_ item: MediaItem) -> Bool {
-        transientSession?.contains(item.id) == true
-    }
-
-    var isPlayingTransientItem: Bool {
-        currentItem.map(isTransientItem) == true
-    }
-
     func playbackFailed(_ message: String?, needsReload: Bool) {
+        interruption = nil
         failVideoResumeSession()
         cancelPendingPlaybackStart()
         cancelPendingMediaLoad()
@@ -265,7 +275,11 @@ extension PlayerViewModel {
     }
 
     func pause() {
-        guard canPause else { return }
+        guard canPause else {
+            // A Music export can be the only pending start when headphones disconnect.
+            if deferredPlaybackRequestID != nil { transportGeneration &+= 1 }
+            return
+        }
         transportGeneration &+= 1
         cancelPendingPlaybackStart()
         if isVideoMode {
@@ -334,6 +348,7 @@ extension PlayerViewModel {
     // ViewModel の公開状態はそのままでよい
     func resetAudioEngine() {
         if !isVideoMode {
+            interruption = nil
             cancelPendingPlaybackStart()
             cancelPendingMediaLoad()
             playbackGeneration &+= 1
@@ -353,6 +368,7 @@ extension PlayerViewModel {
         overrideVideoResume()
         sectionSeek = nil
         currentTime = target
+        anchorNowPlaying()
         guard !needsReload, pendingMediaLoad == nil else { return }
         if isVideoMode {
             videoService.seek(to: target)

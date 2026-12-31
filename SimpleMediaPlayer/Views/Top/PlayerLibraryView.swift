@@ -99,6 +99,7 @@ struct MainView: View {
                     selectedItemID = item?.isInLibrary == true ? item?.id : nil
                 }
                 #if os(iOS)
+                .environment(\.videoRestoration, videoRestoration(compact: compact))
                 .environment(\.usesDividedDisplay, !compact && division != nil)
                 .environment(\.libraryBottomInset, proxy.safeAreaInsets.bottom)
                 .environment(\.usesDuoOpenLandscapePanel, !compact && division != nil
@@ -113,6 +114,7 @@ struct MainView: View {
                 .modifier(DuoEqualizerDiagnostics(context: deckEqualizerCommandContext))
                 #endif
         }
+        .modifier(SeekPreviewOverlay())
         #if os(iOS)
         .focusedSceneValue(\.allowsDirectPlaybackCommands, true)
         .focusedSceneValue(\.deckEqualizerCommand, deckEqualizerCommandContext.command)

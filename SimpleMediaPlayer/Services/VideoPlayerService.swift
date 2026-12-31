@@ -17,10 +17,12 @@ final class VideoPlayerService {
     private let analyzer: SpectrumAnalyzer
     private let deliverFinishNotification: PlaybackFinishDelivery
     private let formatLoader: VideoFormatLoader
+    private let trackLoader: VideoTrackSelection.Loader
+    private(set) var trackSelection: VideoTrackSelection?
     @ObservationIgnored private var formatTask: Task<Void, Never>?
     private var playbackRequest: PlaybackRequest?
     @ObservationIgnored private var statusObservations: [NSKeyValueObservation] = []
-    private var audioTapProcessor: VideoAudioTapProcessor?
+    private var audioTapProcessors: [VideoAudioTapProcessor] = []
     private var equalizerSettings = EqualizerSettings.flat
     private var loadGeneration = 0
     private var seekGeneration = 0
@@ -43,16 +45,20 @@ final class VideoPlayerService {
     init(
         analyzer: SpectrumAnalyzer,
         formatLoader: VideoFormatLoader = .asset,
+        trackLoader: @escaping VideoTrackSelection.Loader = VideoTrackSelection.loadGroups,
         deliverFinishNotification: @escaping PlaybackFinishDelivery = { notification in
             Task { @MainActor in notification() }
         }
     ) {
         self.analyzer = analyzer
         self.formatLoader = formatLoader
+        self.trackLoader = trackLoader
         self.deliverFinishNotification = deliverFinishNotification
     }
 
     func load(url: URL) async {
+        trackSelection?.invalidate()
+        trackSelection = nil
         formatTask?.cancel()
         formatTask = nil
         loadGeneration += 1
@@ -65,21 +71,26 @@ final class VideoPlayerService {
         let generation = loadGeneration
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
-        let processor = await audioTapProcessor(for: item, asset: asset)
+        let tracks = try? await asset.loadTracks(withMediaType: .audio)
         guard generation == loadGeneration else { return }
-        audioTapProcessor = processor
+        installAudioTaps(on: item, tracks: tracks ?? [])
         // A failed AVPlayer cannot play another item.
         if player.status == .failed {
             let replacement = AVPlayer()
             replacement.volume = player.volume
             player = replacement
         }
+        #if os(iOS)
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+        #endif
         observeFailures(of: item, generation: generation)
         player.replaceCurrentItem(with: item)
         let loadedDuration = (try? await asset.load(.duration).seconds) ?? 0
         guard generation == loadGeneration else { return }
         duration = loadedDuration.isFinite && loadedDuration > 0 ? loadedDuration : 0
         guard item.status != .failed, player.status != .failed else { return failPlayback() }
+
+        trackSelection = VideoTrackSelection(item: item, loader: trackLoader)
 
         // Only the audio tap and the duration used for seeking belong to playback preparation.
         // The same paused item can still receive details. Closing or replacing it invalidates them.
@@ -171,13 +182,13 @@ final class VideoPlayerService {
             return failPlayback()
         }
         observePlaybackEnd()
-        audioTapProcessor?.state.setActive(pendingSeekTime == nil)
+        setAudioTapsActive(pendingSeekTime == nil)
         player.play()
     }
 
     func pause() {
         invalidatePlaybackRequest()
-        audioTapProcessor?.state.setActive(false)
+        setAudioTapsActive(false)
         player.pause()
     }
 
@@ -187,7 +198,7 @@ final class VideoPlayerService {
 
     func setEqualizer(_ settings: EqualizerSettings) {
         equalizerSettings = settings
-        audioTapProcessor?.setEqualizer(settings)
+        for processor in audioTapProcessors { processor.setEqualizer(settings) }
     }
 
     func stop() {
@@ -199,19 +210,20 @@ final class VideoPlayerService {
 
     func close() {
         loadGeneration += 1
+        trackSelection?.invalidate()
+        trackSelection = nil
         statusObservations.removeAll()
         stop()
         player.replaceCurrentItem(with: nil)
         duration = 0
-        audioTapProcessor = nil
+        audioTapProcessors.removeAll()
     }
 
     func seek(to time: TimeInterval) {
         hasReachedNaturalEnd = false
         let resumeFromEnd = playbackRequest?.reachedEnd == true
         if playbackRequest != nil { observePlaybackEnd() }
-        let processor = audioTapProcessor
-        processor?.state.setActive(false)
+        setAudioTapsActive(false)
         seekGeneration &+= 1
         pendingSeekTime = time
         let request = seekGeneration
@@ -221,7 +233,7 @@ final class VideoPlayerService {
             Task { @MainActor in
                 guard let self, generation == self.loadGeneration, request == self.seekGeneration else { return }
                 self.pendingSeekTime = nil
-                processor?.state.setActive(
+                self.setAudioTapsActive(
                     self.playbackRequest != nil, seekTime: finished ? target.seconds : -.infinity
                 )
             }
@@ -231,25 +243,24 @@ final class VideoPlayerService {
         if resumeFromEnd { player.play() }
     }
 
-    private func audioTapProcessor(for item: AVPlayerItem, asset: AVAsset) async -> VideoAudioTapProcessor? {
-        guard let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first else {
-            item.audioMix = nil
-            return nil
-        }
+    private func setAudioTapsActive(_ active: Bool, seekTime: TimeInterval? = nil) {
+        for processor in audioTapProcessors { processor.state.setActive(active, seekTime: seekTime) }
+    }
 
-        let processor = VideoAudioTapProcessor(analyzer: analyzer, equalizerSettings: equalizerSettings)
-        guard let tap = processor.makeTap() else {
-            item.audioMix = nil
-            return nil
-        }
-
-        let parameters = AVMutableAudioMixInputParameters(track: audioTrack)
-        parameters.audioTapProcessor = tap
-
+    private func installAudioTaps(on item: AVPlayerItem, tracks: [AVAssetTrack]) {
+        // AVPlayer prepares the tap of the selected alternative and unprepares the old one.
+        // Keep the filters and sample rings independent, including while the two overlap.
+        audioTapProcessors.removeAll()
         let audioMix = AVMutableAudioMix()
-        audioMix.inputParameters = [parameters]
-        item.audioMix = audioMix
-        return processor
+        audioMix.inputParameters = tracks.compactMap { track in
+            let processor = VideoAudioTapProcessor(analyzer: analyzer, equalizerSettings: equalizerSettings)
+            guard let tap = processor.makeTap() else { return nil }
+            let parameters = AVMutableAudioMixInputParameters(track: track)
+            parameters.audioTapProcessor = tap
+            audioTapProcessors.append(processor)
+            return parameters
+        }
+        item.audioMix = audioTapProcessors.isEmpty ? nil : audioMix
     }
 }
 

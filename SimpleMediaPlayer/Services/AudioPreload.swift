@@ -24,7 +24,7 @@ nonisolated struct PreparedAudio: @unchecked Sendable {
 }
 
 /// Check the open file's identity as well as size and time. A replacement can preserve the timestamp.
-nonisolated struct AudioFileVersion: Equatable, Sendable {
+nonisolated struct AudioFileVersion: Hashable, Sendable {
     private let device: dev_t
     private let inode: ino_t
     private let size: off_t

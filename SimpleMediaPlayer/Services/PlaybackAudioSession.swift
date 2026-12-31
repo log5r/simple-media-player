@@ -10,6 +10,9 @@ final class PlaybackAudioSession {
     private let activation: (@Sendable () async throws -> Void)?
     private var preparation: (id: UUID, task: Task<Void, any Error>)?
     private(set) var isReady: Bool
+    #if os(iOS)
+    var notifications: PlaybackSessionNotifications?
+    #endif
 
     /// Injected players are ready by default; only the app's convenience initializer uses the system session.
     init(activation: (@Sendable () async throws -> Void)? = nil) {
@@ -31,7 +34,11 @@ final class PlaybackAudioSession {
         if let preparation {
             pending = preparation
         } else {
-            pending = (UUID(), Task { try await activation() })
+            pending = (UUID(), Task {
+                try Task.checkCancellation()
+                try await activation()
+                try Task.checkCancellation()
+            })
             preparation = pending
         }
         do {
@@ -46,6 +53,12 @@ final class PlaybackAudioSession {
         }
     }
 
+    func invalidate() {
+        isReady = activation == nil
+        preparation?.task.cancel()
+        preparation = nil
+    }
+
     nonisolated static func configureAndActivate(
         configure: @escaping @Sendable () throws -> Void,
         activate: @Sendable () async throws -> Bool
@@ -55,6 +68,7 @@ final class PlaybackAudioSession {
             configurationQueue.async { continuation.resume(returning: Result { try configure() }) }
         }
         try result.get()
+        try Task.checkCancellation()
         let activated = try await activate()
         guard activated else { throw CocoaError(.featureUnsupported) }
     }
@@ -62,7 +76,9 @@ final class PlaybackAudioSession {
     #if os(iOS)
     private nonisolated static func activateSystemSession() async throws {
         try await configureAndActivate {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default)
+            try session.setPrefersInterruptionOnRouteDisconnect(true)
         } activate: {
             try await AVAudioSession.sharedInstance().activate(options: [])
         }

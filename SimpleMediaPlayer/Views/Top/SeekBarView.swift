@@ -7,9 +7,7 @@ struct SeekBarView: View {
     var drawsOnPanel = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var timesHeight: CGFloat = 0
-    @State private var dragValue: TimeInterval?
-    @State private var dragTarget: PlaybackSeekTarget?
-    @State private var isDragging = false
+    @State private var drag = PlaybackSeekDrag()
     @State private var isVisible = true
 
     var body: some View {
@@ -36,20 +34,14 @@ struct SeekBarView: View {
         }
         .frame(height: seekHeight + (stacksTimes ? timesHeight : 0))
         .background(drawsOnPanel ? AnyShapeStyle(.clear) : AnyShapeStyle(.bar))
-        .onChange(of: player.playbackGeneration) { _, _ in dragValue = nil }
-        .onChange(of: player.currentItem?.id) { _, _ in dragValue = nil }
+        .onChange(of: player.playbackGeneration) { _, _ in drag.discardValue() }
+        .onChange(of: player.currentItem?.id) { _, _ in drag.discardValue() }
         // Switching layouts rebuilds the slider, so a drag in progress cannot report its end.
-        .onChange(of: stacksTimes) { _, _ in
-            dragValue = nil
-            dragTarget = nil
-            isDragging = false
-        }
+        .onChange(of: stacksTimes) { _, _ in drag.cancel() }
         .onAppear { isVisible = true }
         .onDisappear {
             isVisible = false
-            dragValue = nil
-            dragTarget = nil
-            isDragging = false
+            drag.cancel()
         }
     }
 
@@ -111,39 +103,33 @@ struct SeekBarView: View {
     }
 
     private var slider: some View {
-        Slider(
+        let generation = player.playbackGeneration
+        let image = drag.isCurrent(player) ? drag.image : nil
+        let seconds = drag.value
+        return Slider(
             value: Binding(
                 get: { min(max(displayTime, sliderRange.lowerBound), sliderRange.upperBound) },
                 set: { value in
-                    guard isVisible else { return }
-                    if isDragging {
-                        dragValue = value
-                    } else if player.currentItem != nil {
-                        player.seek(to: value)
-                    }
+                    guard isVisible, player.playbackGeneration == generation else { return }
+                    drag.update(value, player: player)
                 }
             ),
             in: sliderRange,
             onEditingChanged: { editing in
                 guard isVisible else { return }
                 if editing {
-                    isDragging = true
-                    dragTarget = PlaybackSeekTarget(
-                        itemID: player.currentItem?.id, generation: player.playbackGeneration
-                    )
-                    return
+                    guard player.playbackGeneration == generation else { return }
+                    drag.begin(player)
+                } else {
+                    drag.finish(player)
                 }
-                if let dragValue, dragTarget?.isValid(
-                    itemID: player.currentItem?.id, generation: player.playbackGeneration
-                ) == true {
-                    player.seek(to: dragValue)
-                }
-                dragValue = nil
-                dragTarget = nil
-                isDragging = false
             }
         )
         .frame(minHeight: seekHeight)
+        .anchorPreference(key: SeekPreviewAnchor.self, value: .bounds) { anchor in
+            guard let image, let seconds else { return nil }
+            return SeekPreviewAnchor(slider: anchor, image: image, seconds: seconds)
+        }
         .contentShape(Rectangle())
         .disabled(player.currentItem == nil)
         .accessibilityLabel(L10n.string("Playback Position"))
@@ -165,7 +151,7 @@ struct SeekBarView: View {
     }
 
     private var displayTime: TimeInterval {
-        dragValue ?? player.currentTime
+        drag.isCurrent(player) ? drag.value ?? player.currentTime : player.currentTime
     }
 
     private var sliderRange: ClosedRange<Double> {

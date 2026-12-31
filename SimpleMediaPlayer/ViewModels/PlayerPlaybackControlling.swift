@@ -17,6 +17,8 @@ protocol MediaURLResolving: AnyObject {
 
 @MainActor
 protocol AudioPlaybackControlling: AnyObject {
+    var hasStartedOutput: Bool { get }
+    var onOutputStarted: (@MainActor () -> Void)? { get set }
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
     var onFinished: (@MainActor () -> Void)? { get set }
@@ -40,6 +42,7 @@ protocol AudioPlaybackControlling: AnyObject {
 @MainActor
 protocol VideoPlaybackControlling: AnyObject {
     var player: AVPlayer { get }
+    var trackSelection: VideoTrackSelection? { get }
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
     var hasReachedNaturalEnd: Bool { get }
@@ -55,6 +58,10 @@ protocol VideoPlaybackControlling: AnyObject {
     func stop()
     func close()
     func seek(to time: TimeInterval)
+}
+
+extension VideoPlaybackControlling {
+    var trackSelection: VideoTrackSelection? { nil }
 }
 
 struct DeferredPlaybackRequest: Equatable {
