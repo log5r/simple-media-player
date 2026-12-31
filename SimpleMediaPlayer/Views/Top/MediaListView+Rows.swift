@@ -33,7 +33,7 @@ extension MediaListView {
                 .monospacedDigit()
                 .frame(width: 34, alignment: .trailing)
 
-            LibraryItemArtworkView(item: row.item)
+            LibraryItemArtworkView(item: row.item, libraryService: libraryService)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {

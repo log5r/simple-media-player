@@ -141,7 +141,14 @@ nonisolated extension AudioEngineService {
                 analysisStartTime = (mach_absolute_time(), lastSample)
                 return true
             }
-            if didPublish == false { _ = continuePlayback(ifCurrent: requestID) }
+            guard didPublish else {
+                _ = continuePlayback(ifCurrent: requestID)
+                return
+            }
+            Task { @MainActor in
+                guard self.isActivePlaybackRequest(requestID) else { return }
+                self.onOutputStarted?()
+            }
         } catch {
             guard continuePlayback(ifCurrent: requestID) else { return }
             loudnessNormalization.cancel()

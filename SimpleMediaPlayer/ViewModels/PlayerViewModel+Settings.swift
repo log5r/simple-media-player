@@ -115,6 +115,7 @@ extension PlayerViewModel {
         let quantized = (clamped / Self.playbackRateStep).rounded() * Self.playbackRateStep
         playbackRate = quantized
         audioEngine.setPlaybackRate(Float(quantized))
+        if !isVideoMode { anchorNowPlaying() }
     }
 
     func resetPitchAndRate() {

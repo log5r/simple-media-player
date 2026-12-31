@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import NowPlaying
 import SwiftData
 import Testing
 import UniformTypeIdentifiers
@@ -169,6 +170,38 @@ struct LibraryArtworkLoaderTests {
         #expect(try await loader.image(for: replacementID, in: context, maxPixelSize: 64) != nil)
         #expect(probe.readCount == 1)
         #expect(probe.wasMainThread == false)
+    }
+
+    @Test(arguments: [false, true])
+    func nowPlayingDropsDelayedArtworkOnSwitchOrReload(reload: Bool) async throws {
+        let container = try makeContainer()
+        let first = MediaItem(
+            title: "Track", duration: 12, isVideo: false, bookmarkData: Data(),
+            artworkData: Data([1]), fileName: "track.mp3"
+        )
+        container.mainContext.insert(first)
+        try container.mainContext.save()
+        let next = reload ? first : MediaItem(
+            title: "Movie", duration: 8, isVideo: true, bookmarkData: Data(), fileName: "movie.mov"
+        )
+        let player = makePlayerFixture().player
+        let probe = ArtworkReadProbe(data: try makeImage(), blocks: true)
+        let loader = LibraryArtworkLoader(read: probe.read)
+        let artworkID = try #require(first.artworkID)
+        player.currentItem = first
+        let generation = player.playbackGeneration
+        let task = Task {
+            try await player.nowPlayingArtwork(
+                artworkID, itemID: first.id, generation: generation, pixels: 80, loader: loader
+            )
+        }
+        defer { probe.release() }
+        try await waitUntilReading(probe)
+        player.stop()
+        player.currentItem = next
+        probe.release()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(player.content?.artwork?.id == next.artworkID?.uuidString)
     }
 
     private func waitUntilReading(_ probe: ArtworkReadProbe) async throws {

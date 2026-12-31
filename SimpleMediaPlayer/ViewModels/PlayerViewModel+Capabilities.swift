@@ -2,7 +2,7 @@ import Foundation
 
 extension PlayerViewModel {
     var canResume: Bool {
-        currentItem != nil && isPlaying == false && !isPreparingPlayback
+        currentItem != nil && !canPause
     }
 
     var hasPitchOrRateAdjustment: Bool {
@@ -21,7 +21,7 @@ extension PlayerViewModel {
     }
 
     var canPause: Bool {
-        currentItem != nil && (isPlaying || isPreparingPlayback)
+        currentItem != nil && (isPlaying || isPreparingPlayback || interruption != nil)
     }
 
     var canStop: Bool {

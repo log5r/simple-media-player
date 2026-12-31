@@ -26,7 +26,8 @@ struct PlaybackQueueTests {
         player.playbackQueue.removeUpcoming(entries[0].id)
         #expect(player.playbackQueue.current?.id == entries[0].id)
         player.playbackQueue.moveUpcoming(entries[1].id, by: 1)
-        #expect(player.queue.map(\.id) == [first.id, second.id, first.id, last.id])
+        let reorderedIDs = [first.id, second.id, first.id, last.id]
+        #expect(player.queue.map(\.id) == reorderedIDs)
         #expect(player.isPlaying)
         #expect(player.currentTime == 12)
         #expect(player.playbackGeneration == generation)

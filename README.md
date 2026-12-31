@@ -24,6 +24,16 @@ Select a timed lyric to jump to that line. Paused playback stays paused. After s
 
 When you reopen an unfinished library video, choose whether to resume or start from the beginning. Finishing the video or deleting it from the library clears the saved position.
 
+## System playback controls and video
+
+Use Now Playing in Control Center or on the Lock Screen to play, pause, move between tracks, and seek. Supported headphones and Mac media keys also control playback. Stopping an audio track leaves it available to restart from the beginning. Clearing the queue removes it from Now Playing.
+
+On iPhone and iPad, audio can continue while you use other apps or lock the screen. After an interruption such as a phone call, playback resumes only if the system recommends it and you still want the same item to play. Disconnecting headphones pauses playback.
+
+In either the standard or full-screen video view, open **Audio and Subtitles** to switch between available tracks. Use **Start Picture in Picture** when available to move the video to a floating window. Drag the seek bar to preview a scene and release to jump there. If a preview is unavailable, you can still use the time display.
+
+For videos without artwork, the library can show a frame selected on your device. This leaves the original file and exported tags unchanged. If you explicitly remove artwork, the library keeps it blank.
+
 ## iPhone Duo
 
 On the open inner display, the app uses the sidebar, media list, details panel, and LED playback panel. Smaller windows and the closed outer display use the iPhone tabs and deck. Playback and library navigation continue across layout changes. [Layout and verification](docs/iphone-duo.md) describe the supported behavior and Simulator checks.

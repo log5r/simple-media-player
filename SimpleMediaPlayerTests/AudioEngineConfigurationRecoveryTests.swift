@@ -6,6 +6,24 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AudioEngineConfigurationRecoveryTests {
+    #if os(iOS)
+    @Test func pendingRouteLossPausesBeforeEngineRecovery() async throws {
+        let fixture = try await ConfigurationRecoveryFixture()
+        defer { fixture.remove() }
+        let engine = try fixture.probe.latestEngine()
+        engine.stop()
+        // The session notifies on the main queue, while the engine can notify on another thread.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { fixture.service.pause() }
+            NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: engine)
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(await !fixture.service.isEngineRunning)
+        #expect(fixture.probe.preparationCount == 1)
+        #expect(fixture.probe.fadeStepCount == 0)
+    }
+    #endif
+
     @Test func configurationChangeResumesFromTheSavedPosition() async throws {
         let fixture = try await ConfigurationRecoveryFixture()
         defer { fixture.remove() }

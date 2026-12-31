@@ -3,6 +3,24 @@ import Testing
 
 struct LocalizationTests {
     @Test(arguments: ["en", "ja"])
+    func videoControlsAndThumbnailsAreLocalized(language: String) throws {
+        let bundle = try localizedBundle(language)
+        let translations = [
+            "Audio and Subtitles": "音声と字幕",
+            "Audio Track": "音声トラック",
+            "Subtitles": "字幕",
+            "Start Picture in Picture": "ピクチャ・イン・ピクチャを開始",
+            "Stop Picture in Picture": "ピクチャ・イン・ピクチャを終了",
+            "Video thumbnail": "ビデオのサムネイル",
+            "Playback Position": "再生位置"
+        ]
+        for (key, translation) in translations {
+            let localized = bundle.localizedString(forKey: key, value: nil, table: nil)
+            #expect(localized == (language == "ja" ? translation : key))
+        }
+    }
+
+    @Test(arguments: ["en", "ja"])
     func bulkEditAccessibilityIncludesTheSelectionCount(language: String) throws {
         let bundle = try localizedBundle(language)
         let format = bundle.localizedString(forKey: "Edit Selected, %lld selected", value: nil, table: nil)

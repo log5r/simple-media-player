@@ -150,6 +150,80 @@ struct PlaybackAudioSessionTests {
         #expect(fixture.playCount == 0)
     }
 
+    @Test(arguments: [false, true])
+    func interruptionReactivatesOnceAndIgnoresPreInterruptionFinish(isVideo: Bool) async throws {
+        let fixture = AudioSessionPlayerFixture(isVideo: isVideo)
+        let player = fixture.player
+        defer { fixture.activation.finish() }
+        fixture.play()
+        try await fixture.activation.waitUntilStarted()
+        fixture.activation.finish()
+        await player.pendingPlaybackStart?.value
+        let oldFinish = isVideo ? fixture.video.onFinished : fixture.audio.onFinished
+        player.sessionBecameInactive(allowResumption: true)
+        #expect(!fixture.session.isReady)
+        #expect(!player.isPlaying)
+        #expect(player.interruption != nil)
+        player.receivedResumptionRecommendation(shouldResume: true)
+        player.receivedResumptionRecommendation(shouldResume: true)
+        try await fixture.activation.waitUntilStarted(calls: 2)
+        #expect(fixture.playCount == 1)
+        fixture.activation.finish()
+        await player.pendingPlaybackStart?.value
+        oldFinish?()
+        #expect(fixture.playCount == 2)
+        #expect(player.isPlaying)
+        #expect(player.currentItem === fixture.item)
+    }
+
+    @Test func deactivationDuringPreparationInvalidatesLateActivationSuccess() async throws {
+        let fixture = AudioSessionPlayerFixture()
+        defer { fixture.activation.finish() }
+        fixture.play()
+        let pending = try #require(fixture.player.pendingPlaybackStart)
+        try await fixture.activation.waitUntilStarted()
+        fixture.player.sessionBecameInactive(allowResumption: true)
+        fixture.activation.finish()
+        await pending.value
+        #expect(!fixture.session.isReady)
+        #expect(fixture.playCount == 0)
+        fixture.player.receivedResumptionRecommendation(shouldResume: false)
+        fixture.player.receivedResumptionRecommendation(shouldResume: true)
+        #expect(fixture.player.canResume)
+        #expect(fixture.player.pendingPlaybackStart == nil)
+    }
+
+    enum Intervention: CaseIterable { case pause, stop, clear, select, delete, disconnect, replace }
+
+    @Test(arguments: Intervention.allCases)
+    func changedIntentDuringInterruptionRejectsResumption(action: Intervention) async throws {
+        let fixture = AudioSessionPlayerFixture()
+        defer { fixture.activation.finish() }
+        let player = fixture.player
+        fixture.play()
+        try await fixture.activation.waitUntilStarted()
+        fixture.activation.finish()
+        await player.pendingPlaybackStart?.value
+        player.sessionBecameInactive(allowResumption: true)
+        switch action {
+        case .pause: player.pause()
+        case .stop: player.stop()
+        case .clear: player.clearCurrentItem()
+        case .select:
+            let next = MediaItem(title: "Next", duration: 1, isVideo: false, bookmarkData: Data(), fileName: "a.wav")
+            player.playbackQueue.replace(with: [next], startingAt: next)
+            player.loadCurrentEntry(startImmediately: false)
+        case .delete: player.removeDeletedItems([fixture.item.id])
+        case .disconnect: player.sessionBecameInactive(allowResumption: false)
+        case .replace: fixture.item.bookmarkData = Data([1])
+        }
+        player.receivedResumptionRecommendation(shouldResume: true)
+        #expect(player.pendingPlaybackStart == nil)
+        #expect(!player.isPlaying)
+        #expect(fixture.playCount == 1)
+        #expect(player.interruption == nil)
+    }
+
     @Test func categoryConfigurationRunsOffMainAndPrecedesActivation() async throws {
         let probe = AudioCategoryProbe()
         try await PlaybackAudioSession.configureAndActivate {
@@ -160,6 +234,27 @@ struct PlaybackAudioSessionTests {
             return true
         }
         #expect(probe.configured)
+    }
+
+    @Test func deferredMusicSelectionDuringInterruptionSupersedesAutomaticResume() async throws {
+        let fixture = AudioSessionPlayerFixture()
+        defer { fixture.activation.finish() }
+        fixture.play()
+        try await fixture.activation.waitUntilStarted()
+        fixture.activation.finish()
+        await fixture.player.pendingPlaybackStart?.value
+        fixture.player.sessionBecameInactive(allowResumption: true)
+        let request = fixture.player.beginDeferredPlaybackRequest()
+        fixture.player.receivedResumptionRecommendation(shouldResume: true)
+        #expect(fixture.player.pendingPlaybackStart == nil)
+        #expect(fixture.player.canApply(request))
+    }
+
+    @Test func routeLossDuringAnIdleMusicExportPreventsStartingOnTheSpeaker() {
+        let fixture = AudioSessionPlayerFixture()
+        let request = fixture.player.beginDeferredPlaybackRequest()
+        fixture.player.sessionBecameInactive(allowResumption: false)
+        #expect(!fixture.player.canApply(request))
     }
 
     @Test func failedConfigurationDoesNotActivateTheSession() async {

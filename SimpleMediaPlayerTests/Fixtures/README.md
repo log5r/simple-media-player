@@ -44,3 +44,20 @@ The APE test compares every frame in both channels with this reference, includin
 44f980f96036fe9cc0bac5df75610cbd1490043e648b4f1d91764523444669fb  extended-test-ape-reference.wav
 ee2a009146f23fab3e35bb074c17e73f48952489f76cb57cf62c7f3712d0d4b9  known-stereo-wma-reference.wav
 ```
+
+## `language-options.mp4`
+
+Five seconds of solid blue with two mono test tones (English 300 Hz, Japanese 3 kHz) and two timed-text subtitle tracks. `VideoTrackSelectionTests` switches tracks on a muted player and checks the spectrum after equalization. Reproduce from this directory with FFmpeg 9.0.2 using temporary SRT files.
+
+```sh
+printf '1\n00:00:00,100 --> 00:00:04,800\nEnglish\n' > en.srt
+printf '1\n00:00:00,100 --> 00:00:04,800\n日本語\n' > ja.srt
+ffmpeg -v error -f lavfi -i color=blue:size=96x64:rate=5:duration=5 \
+  -f lavfi -i sine=frequency=300:sample_rate=24000:duration=5 \
+  -f lavfi -i sine=frequency=3000:sample_rate=24000:duration=5 \
+  -i en.srt -i ja.srt -map 0 -map 1 -map 2 -map 3 -map 4 \
+  -metadata:s:a:0 language=eng -metadata:s:a:1 language=jpn \
+  -metadata:s:s:0 language=eng -metadata:s:s:1 language=jpn \
+  -disposition:a:0 default -disposition:a:1 0 -disposition:s:0 0 -disposition:s:1 0 \
+  -c:v libx264 -c:a aac -b:a 32k -c:s mov_text language-options.mp4
+```

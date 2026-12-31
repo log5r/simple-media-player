@@ -8,10 +8,12 @@ struct VideoAreaView: View {
     let player: PlayerViewModel
     var showsBackToListButton = true
     var presentVideoFullScreen: (() -> Void)?
+    @State private var pictureSource = PictureInPictureSource()
     @Environment(\.usesTouchControls) private var usesTouchControls
     @State private var isFullScreenPresented = false
     @State private var showsControls = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     #if os(macOS)
     @State private var fullScreenPresenter = VideoFullScreenPresenter()
     #endif
@@ -19,38 +21,19 @@ struct VideoAreaView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Color.black
-            PlayerLayerView(player: player.videoService.player)
+            PlayerLayerView(player: player.videoService.player, playerLayer: pictureSource.layer)
                 .padding(.vertical, 18)
                 .contentShape(Rectangle())
                 .gesture(videoTapGesture)
                 .modifier(VideoPlaybackAccessibility(player: player))
 
-            HStack {
-                if showsBackToListButton {
-                    Button {
-                        player.showVideoArea = false
-                    } label: {
-                        Label("Back to List", systemImage: "chevron.left")
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                Spacer()
-
-                Button {
-                    presentFullScreen()
-                } label: {
-                    Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .frame(minHeight: usesTouchControls ? 44 : nil)
+            ViewThatFits(in: .horizontal) {
+                controls
+                controls.labelStyle(.iconOnly).controlSize(.small)
             }
             .padding(14)
-            .opacity(showsControls ? 1 : 0)
-            .allowsHitTesting(showsControls)
+            .opacity(showsControls || voiceOver ? 1 : 0)
+            .allowsHitTesting(showsControls || voiceOver)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: showsControls)
         }
         .onAppear {
@@ -75,6 +58,33 @@ struct VideoAreaView: View {
             FullScreenVideoView(player: player)
         }
         #endif
+    }
+
+    private var controls: some View {
+        HStack {
+            if showsBackToListButton {
+                Button {
+                    player.showVideoArea = false
+                } label: {
+                    Label("Back to List", systemImage: "chevron.left")
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            Spacer()
+            VideoTracksMenu(player: player)
+            PictureInPictureButton(player: player, source: pictureSource)
+            Button {
+                presentFullScreen()
+            } label: {
+                Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(minHeight: usesTouchControls ? 44 : nil)
+        }
     }
 
     private var videoTapGesture: some Gesture {
@@ -107,6 +117,7 @@ struct VideoAreaView: View {
 struct FullScreenVideoView: View {
     let player: PlayerViewModel
     var onClose: (() -> Void)?
+    @State private var pictureSource = PictureInPictureSource()
     @Environment(\.usesTouchControls) private var usesTouchControls
     @Environment(\.dismiss) private var dismiss
 
@@ -122,10 +133,22 @@ struct FullScreenVideoView: View {
             #if os(iOS)
             fullScreenControls
             #else
-            closeButton.padding(18)
+            HStack(spacing: 12) {
+                videoOptions
+                closeButton
+            }
+            .padding(18)
+            .onChange(of: player.isVideoMode) { _, isVideo in
+                if !isVideo { close() }
+            }
             #endif
         }
         .modifier(VideoResumePrompt(player: player))
+    }
+
+    @ViewBuilder private var videoOptions: some View {
+        VideoTracksMenu(player: player, fullScreen: true)
+        PictureInPictureButton(player: player, source: pictureSource, fullScreen: true)
     }
 
     #if os(iOS)
@@ -137,8 +160,16 @@ struct FullScreenVideoView: View {
             )
             DeckSafeControlsOverlay {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { playbackButton; closeButton }
-                    VStack(alignment: .trailing, spacing: 12) { playbackButton; closeButton }
+                    HStack(spacing: 12) {
+                        playbackButton
+                        videoOptions
+                        closeButton
+                    }
+                    VStack(alignment: .trailing, spacing: 12) {
+                        HStack(spacing: 12) { playbackButton; closeButton }
+                        HStack(spacing: 12) { videoOptions }
+                    }
+                    .labelStyle(.iconOnly)
                 }
                 .padding(18)
             }
@@ -155,7 +186,7 @@ struct FullScreenVideoView: View {
                 in: CGRect(origin: .zero, size: proxy.size),
                 activeDivisionFrames: DeckReservedRegions.activeDivisionFrames(in: proxy)
             )
-            PlayerLayerView(player: player.videoService.player)
+            PlayerLayerView(player: player.videoService.player, playerLayer: pictureSource.layer)
                 .frame(width: frame.width, height: frame.height)
                 .modifier(VideoPlaybackAccessibility(player: player))
                 #if DEBUG
@@ -165,7 +196,7 @@ struct FullScreenVideoView: View {
         }
         .ignoresSafeArea()
         #else
-        PlayerLayerView(player: player.videoService.player)
+        PlayerLayerView(player: player.videoService.player, playerLayer: pictureSource.layer)
             .ignoresSafeArea()
             .modifier(VideoPlaybackAccessibility(player: player))
         #endif
@@ -258,18 +289,14 @@ private final class VideoFullScreenPresenter {
         window.collectionBehavior = [.fullScreenPrimary]
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(
-            rootView: FullScreenVideoView(player: player) { [weak self] in
-                self?.dismiss()
+            rootView: FullScreenVideoView(player: player) { [weak self, weak window] in
+                window?.close()
+                self?.window = nil
             }
         )
         window.makeKeyAndOrderFront(nil)
         window.toggleFullScreen(nil)
         self.window = window
-    }
-
-    func dismiss() {
-        window?.close()
-        window = nil
     }
 }
 #endif
@@ -277,9 +304,10 @@ private final class VideoFullScreenPresenter {
 #if os(macOS)
 struct PlayerLayerView: NSViewRepresentable {
     let player: AVPlayer
+    let playerLayer: AVPlayerLayer
 
     func makeNSView(context: Context) -> PlayerHostingView {
-        let view = PlayerHostingView()
+        let view = PlayerHostingView(playerLayer: playerLayer)
         view.playerLayer.player = player
         return view
     }
@@ -290,10 +318,11 @@ struct PlayerLayerView: NSViewRepresentable {
 }
 
 final class PlayerHostingView: NSView {
-    let playerLayer = AVPlayerLayer()
+    let playerLayer: AVPlayerLayer
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(playerLayer: AVPlayerLayer) {
+        self.playerLayer = playerLayer
+        super.init(frame: .zero)
         wantsLayer = true
         playerLayer.videoGravity = .resizeAspect
         layer?.addSublayer(playerLayer)
@@ -311,9 +340,10 @@ final class PlayerHostingView: NSView {
 #else
 struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
+    let playerLayer: AVPlayerLayer
 
     func makeUIView(context: Context) -> PlayerHostingView {
-        let view = PlayerHostingView()
+        let view = PlayerHostingView(playerLayer: playerLayer)
         view.playerLayer.player = player
         return view
     }
@@ -324,10 +354,11 @@ struct PlayerLayerView: UIViewRepresentable {
 }
 
 final class PlayerHostingView: UIView {
-    let playerLayer = AVPlayerLayer()
+    let playerLayer: AVPlayerLayer
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(playerLayer: AVPlayerLayer) {
+        self.playerLayer = playerLayer
+        super.init(frame: .zero)
         playerLayer.videoGravity = .resizeAspect
         layer.addSublayer(playerLayer)
     }

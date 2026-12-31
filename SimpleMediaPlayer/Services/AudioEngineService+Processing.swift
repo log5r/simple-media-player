@@ -54,7 +54,8 @@ nonisolated extension AudioEngineService {
     // ピッチ処理の後でフェードする。入力側の音量を落とすだけでは、DSPの遅延分が
     // 排出される前にresetして波形を切ることになる。controlQueue 上でのみ呼ぶこと。
     func stopWithFadeOut() {
-        guard playerNode.isPlaying else {
+        // A route loss can stop the engine but leave the node marked as playing.
+        guard engine.isRunning, playerNode.isPlaying else {
             playerNode.stop()
             resetPitchProcessors()
             return

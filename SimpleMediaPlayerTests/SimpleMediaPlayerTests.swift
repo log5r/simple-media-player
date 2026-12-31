@@ -2770,6 +2770,8 @@ final class FakeMediaURLResolver: MediaURLResolving {
 
 @MainActor
 final class FakeAudioEngine: AudioPlaybackControlling {
+    var hasStartedOutput = true
+    var onOutputStarted: (@MainActor () -> Void)?
     var currentTime: TimeInterval = 0
     var duration: TimeInterval = 0
     var onFinished: (@MainActor () -> Void)?
@@ -2813,9 +2815,7 @@ final class FakeAudioEngine: AudioPlaybackControlling {
         loadedURLs.append(url)
     }
 
-    func play() {
-        playCallCount += 1
-    }
+    func play() { playCallCount += 1 }
 
     func pause() {
         pauseCallCount += 1

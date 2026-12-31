@@ -11,6 +11,16 @@ extension MainView {
         return $isPhoneDeckPresented.transaction(transaction)
     }
 
+    func videoRestoration(compact: Bool) -> VideoInterfaceRestoration {
+        VideoInterfaceRestoration { [browsingState, deck = phoneDeckPresentation] fullScreen in
+            if fullScreen {
+                browsingState.showsVideoFullScreen = true
+            } else if compact {
+                deck.wrappedValue = true
+            }
+        }
+    }
+
     var deckEqualizerCommandContext: PhoneDeckEqualizerCommandContext {
         PhoneDeckEqualizerCommandContext(browsingState: browsingState, showsDeck: $isPhoneDeckPresented)
     }

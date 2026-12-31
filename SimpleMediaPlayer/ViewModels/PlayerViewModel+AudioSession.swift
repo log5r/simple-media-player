@@ -2,6 +2,10 @@ import Foundation
 
 extension PlayerViewModel {
     func configurePlaybackCallbacks() {
+        audioEngine.onOutputStarted = { [weak self] in
+            guard let self, isPlaying, !isVideoMode, pendingMediaLoad == nil else { return }
+            anchorNowPlaying(at: audioEngine.currentTime)
+        }
         audioEngine.onError = { [weak self] failure in
             guard let self, !isVideoMode, pendingMediaLoad == nil, !needsReload else { return }
             switch failure {
@@ -97,6 +101,9 @@ extension PlayerViewModel {
             let failure: Error?
             do {
                 try await audioSession.prepare()
+                guard !Task.isCancelled, self?.playbackGeneration == generation,
+                      self?.transportGeneration == transport, self?.currentItem === target.item else { return }
+                if let self { nowPlayingPublisher?.publish(self) }
                 await mediaLoad?.value
                 failure = nil
             } catch {
@@ -128,8 +135,11 @@ extension PlayerViewModel {
         isPlaying = true
         if isVideoMode {
             videoService.play()
+            observeVideoOutput()
         } else {
             audioEngine.play()
         }
+        anchorNowPlaying()
+        if isPlaying { nowPlayingPublisher?.publish(self) }
     }
 }
