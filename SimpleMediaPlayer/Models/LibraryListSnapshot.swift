@@ -91,89 +91,109 @@ nonisolated struct LibraryListRequest: Equatable, Sendable {
 nonisolated struct LibraryListPlaylistEntrySnapshot: Sendable {
     let id: UUID
     let sortIndex: Int
-    let itemID: UUID?
+}
+
+/// Indices stay valid until a full capture. Insertions extend the snapshot, even if
+/// the underlying query places a new model in the middle of its array.
+nonisolated struct LibraryListOrder: Sendable {
+    let request: LibraryListRequest
+    let indices: [Int]
+    let matches: [Bool]
 }
 
 nonisolated struct LibraryListResult: Sendable {
     let identifiers: [UUID]
-    let entryIDs: [UUID?]?
-
-    init(identifiers: [UUID], entryIDs: [UUID?]? = nil) {
-        self.identifiers = identifiers
-        self.entryIDs = entryIDs
-    }
+    var entryIDs: [UUID?]?
+    var order: LibraryListOrder?
+    var comparisons = 0
 }
 
 nonisolated struct LibraryListSnapshot: Sendable {
-    let items: [LibraryListItemSnapshot]
+    var items: [LibraryListItemSnapshot]
+    // When present, each entry corresponds to the item at the same offset, including duplicates.
     let playlistEntries: [LibraryListPlaylistEntrySnapshot]?
-    let request: LibraryListRequest
+    var request: LibraryListRequest
+    var order: LibraryListOrder?
 
-    func with(request: LibraryListRequest) -> Self {
-        Self(items: items, playlistEntries: playlistEntries, request: request)
+    func result() -> LibraryListResult {
+        do {
+            var comparisons = 0
+            let indices = try sortedIndices(comparisons: &comparisons)
+            let matches = try matchingItems()
+            var ids: [UUID] = []
+            var entryIDs: [UUID?]? = playlistEntries == nil ? nil : []
+            for index in indices where matches[index] {
+                ids.append(items[index].id)
+                entryIDs?.append(playlistEntries?[index].id)
+            }
+            try Task.checkCancellation()
+            return LibraryListResult(
+                identifiers: ids, entryIDs: entryIDs,
+                order: LibraryListOrder(request: request, indices: indices, matches: matches),
+                comparisons: comparisons
+            )
+        } catch {
+            return LibraryListResult(identifiers: [])
+        }
     }
 
-    func identifiers() -> [UUID] {
-        guard Task.isCancelled == false else { return [] }
+    private func matchingItems() throws -> [Bool] {
+        var matches: [Bool] = []
+        if let order, order.request.section == request.section,
+           order.request.searchText == request.searchText, order.request.searchFilter == request.searchFilter {
+            matches = order.matches
+        }
         let predicate = request.searchFilter.prepared(searchText: request.searchText)
-        let matching = items.filter { item in
-            Task.isCancelled == false
-                && (playlistEntries != nil || matchesSection(item)) && predicate.matches(item)
+        for index in matches.count..<items.count {
+            try Task.checkCancellation()
+            let item = items[index]
+            matches.append((playlistEntries != nil || matchesSection(item)) && predicate.matches(item))
         }
-        guard Task.isCancelled == false else { return [] }
-        if let playlistEntries {
-            return orderedPlaylistIdentifiers(playlistEntries, matchingIDs: Set(matching.map(\.id)))
-        }
-        let sorted = try? request.sortField.sorted(
-            matching, direction: request.sortDirection, cancellationCheck: { Task.isCancelled }
-        )
-        return sorted?.map(\.id) ?? []
+        return matches
     }
 
-    /// Keep playlist entry identity alongside duplicate item IDs for deletion validation.
-    func result(identifiers: [UUID]) -> LibraryListResult {
-        guard let playlistEntries else { return LibraryListResult(identifiers: identifiers) }
-        var groups: [UUID: [LibraryListPlaylistEntrySnapshot]] = [:]
-        for entry in playlistEntries {
-            if let itemID = entry.itemID { groups[itemID, default: []].append(entry) }
+    private func sortedIndices(comparisons: inout Int) throws -> [Int] {
+        try Task.checkCancellation()
+        var previous: [Int] = []
+        if let order, playlistEntries != nil || (order.request.sortField == request.sortField
+            && order.request.sortDirection == request.sortDirection) {
+            previous = order.indices
         }
-        var orderedGroups: [UUID: [UUID]] = [:]
-        var consumed: [UUID: Int] = [:]
-        let entryIDs = identifiers.map { id -> UUID? in
-            if orderedGroups[id] == nil {
-                orderedGroups[id] = orderedPlaylistEntries(groups[id, default: []])?.map(\.id) ?? []
+        if previous.count == items.count { return previous }
+
+        func precedes(_ lhs: Int, _ rhs: Int) throws -> Bool {
+            comparisons += 1
+            if comparisons.isMultiple(of: 128) { try Task.checkCancellation() }
+            if let playlistEntries {
+                let first = playlistEntries[lhs]
+                let second = playlistEntries[rhs]
+                if first.sortIndex == second.sortIndex { return first.id.uuidString < second.id.uuidString }
+                return first.sortIndex < second.sortIndex
             }
-            let index = consumed[id, default: 0]
-            consumed[id] = index + 1
-            guard let group = orderedGroups[id], group.indices.contains(index) else { return nil }
-            return group[index]
+            return request.sortField.isOrderedBefore(items[lhs], items[rhs], direction: request.sortDirection)
         }
-        return LibraryListResult(identifiers: identifiers, entryIDs: entryIDs)
-    }
 
-    private func orderedPlaylistIdentifiers(
-        _ entries: [LibraryListPlaylistEntrySnapshot], matchingIDs: Set<UUID>
-    ) -> [UUID] {
-        guard let ordered = orderedPlaylistEntries(entries), Task.isCancelled == false else { return [] }
-        return ordered.compactMap { entry in
-            entry.itemID.flatMap { matchingIDs.contains($0) ? $0 : nil }
-        }
-    }
-
-    private func orderedPlaylistEntries(
-        _ entries: [LibraryListPlaylistEntrySnapshot]
-    ) -> [LibraryListPlaylistEntrySnapshot]? {
-        guard Task.isCancelled == false else { return nil }
-        var comparisonsUntilCancellationCheck = 128
-        return try? entries.sorted { lhs, rhs in
-            comparisonsUntilCancellationCheck -= 1
-            if comparisonsUntilCancellationCheck == 0 {
-                if Task.isCancelled { throw CancellationError() }
-                comparisonsUntilCancellationCheck = 128
+        let additions = try (previous.count..<items.count).sorted(by: precedes)
+        guard previous.isEmpty == false else { return additions }
+        // Binary search only the remaining suffix. Avoid comparing every old title
+        // again when only a few items arrived in an import interval.
+        var merged: [Int] = []
+        merged.reserveCapacity(items.count)
+        var start = 0
+        for index in additions {
+            try Task.checkCancellation()
+            var low = start
+            var high = previous.count
+            while low < high {
+                let middle = low + (high - low) / 2
+                if try precedes(index, previous[middle]) { high = middle } else { low = middle + 1 }
             }
-            if lhs.sortIndex == rhs.sortIndex { return lhs.id.uuidString < rhs.id.uuidString }
-            return lhs.sortIndex < rhs.sortIndex
+            merged.append(contentsOf: previous[start..<low])
+            merged.append(index)
+            start = low
         }
+        merged.append(contentsOf: previous[start...])
+        return merged
     }
 
     private func matchesSection(_ item: LibraryListItemSnapshot) -> Bool {

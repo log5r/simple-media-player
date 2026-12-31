@@ -12,6 +12,7 @@ nonisolated enum AudioPlaybackFailure: Equatable, Sendable {
 @MainActor
 protocol MediaURLResolving: AnyObject {
     func playbackURL(for target: MediaFileTarget) async throws -> URL
+    func preloadURL(for target: MediaFileTarget) async throws -> URL
 }
 
 @MainActor
@@ -27,7 +28,7 @@ protocol AudioPlaybackControlling: AnyObject {
     func setPlaybackRate(_ rate: Float)
     func setVolumeNormalizationEnabled(_ enabled: Bool)
     func setEqualizer(_ settings: EqualizerSettings)
-    func load(url: URL)
+    func load(url: URL, preload: AudioPreload?)
     func play()
     func pause()
     func stop(reset: Bool)

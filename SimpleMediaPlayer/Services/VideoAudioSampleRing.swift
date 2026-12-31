@@ -5,13 +5,35 @@ import Synchronization
 // invalidates queued samples, including a pause followed immediately by a resume.
 nonisolated final class VideoAudioTapState: Sendable {
     let epoch = Atomic<UInt64>(0)
+    private let minimumSourceTime = Atomic<TimeInterval>(-.infinity)
+    // Preparation and transport can arrive in either order. The real-time process
+    // callback reads only epoch, never this observer or its lock.
+    private let timerUpdate = Mutex<(@Sendable () -> Void)?>(nil)
 
     @discardableResult
-    func setActive(_ active: Bool) -> UInt64 {
+    func setActive(_ active: Bool, seekTime: TimeInterval? = nil) -> UInt64 {
         let previous = epoch.load(ordering: .relaxed)
         let next = ((previous & ~1) &+ 2) | (active ? 1 : 0)
+        if let seekTime { minimumSourceTime.store(seekTime, ordering: .relaxed) }
         epoch.store(next, ordering: .releasing)
+        refreshTimer()
         return next
+    }
+
+    func accepts(_ batch: VideoAudioSampleRing.Batch) -> Bool {
+        // AVPlayer can deliver preroll in the new epoch after an exact seek. Drop the
+        // whole batch: the source time range need not be proportional to its PCM count.
+        batch.sourceEpoch & 1 == 1 && epoch.load(ordering: .acquiring) == batch.sourceEpoch
+            && batch.time >= minimumSourceTime.load(ordering: .relaxed)
+    }
+
+    func observeActivity(_ update: @escaping @Sendable () -> Void) {
+        timerUpdate.withLock { $0 = update }
+        update()
+    }
+
+    func refreshTimer() {
+        timerUpdate.withLock { $0 }?()
     }
 }
 
@@ -58,11 +80,14 @@ nonisolated final class VideoAudioSampleRing: @unchecked Sendable {
     private let readIndex = Atomic<Int>(0)
     private let accepting = Atomic<Bool>(true)
     private let state: VideoAudioTapState
-    private var timer: DispatchSourceTimer?
+    private let onDrain: (@Sendable () -> Void)?
     // Producer-only flag: a dropped buffer breaks the consumer's sample history.
     private var needsDiscontinuity = false
 
-    init(maxFrames: Int, format: AVAudioFormat, state: VideoAudioTapState, slotCount: Int = 8) {
+    init(
+        maxFrames: Int, format: AVAudioFormat, state: VideoAudioTapState, slotCount: Int = 8,
+        onDrain: (@Sendable () -> Void)? = nil
+    ) {
         precondition(maxFrames > 0 && slotCount > 1)
         self.maxFrames = maxFrames
         self.slotCount = slotCount
@@ -70,6 +95,7 @@ nonisolated final class VideoAudioSampleRing: @unchecked Sendable {
         self.interleaved = format.isInterleaved
         self.sampleRate = format.sampleRate
         self.state = state
+        self.onDrain = onDrain
         slots = .allocate(capacity: slotCount)
         for index in 0..<slotCount {
             let left = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
@@ -81,7 +107,6 @@ nonisolated final class VideoAudioSampleRing: @unchecked Sendable {
     }
 
     deinit {
-        timer?.cancel()
         for index in 0..<slotCount {
             slots[index].left.deinitialize(count: maxFrames)
             slots[index].left.deallocate()
@@ -93,20 +118,23 @@ nonisolated final class VideoAudioSampleRing: @unchecked Sendable {
     }
 
     func start(analyzer: SpectrumAnalyzer) {
-        let timer = analyzer.makeVideoSampleTimer(for: self)
-        self.timer = timer
-        timer.resume()
+        state.observeActivity { [weak self, weak analyzer] in
+            guard let self else { return }
+            analyzer?.videoActivityChanged(for: self)
+        }
     }
 
     func stop() {
         accepting.store(false, ordering: .releasing)
-        timer?.cancel()
+        state.refreshTimer()
+    }
+
+    var isActive: Bool {
+        accepting.load(ordering: .acquiring) && state.epoch.load(ordering: .acquiring) & 1 == 1
     }
 
     func isCurrent(_ batch: Batch) -> Bool {
-        accepting.load(ordering: .acquiring)
-            && batch.sourceEpoch & 1 == 1
-            && state.epoch.load(ordering: .acquiring) == batch.sourceEpoch
+        accepting.load(ordering: .acquiring) && state.accepts(batch)
     }
 
     @discardableResult
@@ -158,6 +186,7 @@ nonisolated final class VideoAudioSampleRing: @unchecked Sendable {
     }
 
     func drain(_ consume: (Batch) -> Void) {
+        onDrain?()
         // Bound each timer invocation even when the producer continues writing.
         let end = writeIndex.load(ordering: .acquiring)
         var index = readIndex.load(ordering: .relaxed)

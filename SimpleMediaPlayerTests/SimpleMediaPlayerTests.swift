@@ -2809,7 +2809,7 @@ final class FakeAudioEngine: AudioPlaybackControlling {
         equalizerValues.append(settings)
     }
 
-    func load(url: URL) {
+    func load(url: URL, preload: AudioPreload? = nil) {
         loadedURLs.append(url)
     }
 

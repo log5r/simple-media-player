@@ -20,11 +20,24 @@ nonisolated enum AudioLoudnessCache {
     static func entryURL(
         forOriginalURL original: URL, attributesOf fileURL: URL, in directory: URL? = defaultDirectory
     ) -> URL? {
-        guard let directory, let attributes = FileAttributeCacheKey.attributes(of: fileURL) else { return nil }
+        guard let directory, let file = AudioFileVersion(fileURL),
+              let attributes = FileAttributeCacheKey.attributes(of: fileURL) else { return nil }
         if directory == defaultDirectory { _ = legacyMigration }
-        return entryURL(
-            original: original, size: attributes.size, modificationDate: attributes.modificationDate, in: directory
+        let entry = entryURL(
+            original: original, size: attributes.size, modificationDate: attributes.modificationDate,
+            in: directory, identity: file.identity
         )
+        // Adopt a pre-upgrade gain on first access. A subsequent replacement with the same
+        // path, timestamp and size must never inherit the previous file's gain.
+        if !FileManager.default.fileExists(atPath: entry.path) {
+            let old = entryURL(
+                original: original, size: attributes.size, modificationDate: attributes.modificationDate, in: directory
+            )
+            if FileManager.default.fileExists(atPath: old.path) {
+                try? FileManager.default.moveItem(at: old, to: entry)
+            }
+        }
+        return entry
     }
 
     static func read(at entry: URL) -> Float? {
@@ -94,17 +107,21 @@ nonisolated enum AudioLoudnessCache {
               let size = Int(sizeText), size >= 0, String(size) == sizeText,
               let modificationDate = TimeInterval(dateText), "\(modificationDate)" == dateText
         else { return nil }
+        let original = URL(fileURLWithPath: path, isDirectory: false)
+        let old = entryURL(original: original, size: size, modificationDate: modificationDate, in: directory)
+        guard !FileManager.default.fileExists(atPath: old.path) else { return nil }
         return entryURL(
-            original: URL(fileURLWithPath: path, isDirectory: false),
-            size: size,
-            modificationDate: modificationDate,
-            in: directory
+            original: original, size: size, modificationDate: modificationDate,
+            in: directory, identity: AudioFileVersion(original)?.identity
         )
     }
 
-    private static func entryURL(original: URL, size: Int, modificationDate: TimeInterval, in directory: URL) -> URL {
+    private static func entryURL(
+        original: URL, size: Int, modificationDate: TimeInterval, in directory: URL, identity: String? = nil
+    ) -> URL {
         let name = FileAttributeCacheKey.name(
-            version: version, original: original, size: size, modificationDate: modificationDate
+            version: identity.map { "\(version)|\($0)" } ?? version, original: original,
+            size: size, modificationDate: modificationDate
         )
         return directory.appendingPathComponent(name).appendingPathExtension(pathExtension)
     }

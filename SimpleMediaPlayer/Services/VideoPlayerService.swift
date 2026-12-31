@@ -216,14 +216,14 @@ final class VideoPlayerService {
         pendingSeekTime = time
         let request = seekGeneration
         let generation = loadGeneration
-        player.seek(
-            to: CMTime(seconds: time, preferredTimescale: 600),
-            toleranceBefore: .zero, toleranceAfter: .zero
-        ) { [weak self] _ in
+        let target = CMTime(seconds: time, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
             Task { @MainActor in
                 guard let self, generation == self.loadGeneration, request == self.seekGeneration else { return }
                 self.pendingSeekTime = nil
-                processor?.state.setActive(self.playbackRequest != nil)
+                processor?.state.setActive(
+                    self.playbackRequest != nil, seekTime: finished ? target.seconds : -.infinity
+                )
             }
         }
         // AVPlayer has already paused at the end. Restore the requested rate with this

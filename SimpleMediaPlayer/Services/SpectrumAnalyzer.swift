@@ -27,6 +27,9 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
     // Read by the audio and video taps without entering stateLock.
     private let tapGeneration = Atomic<Int>(0)
     private let videoSamples = VideoSpectrumAccumulator()
+    // Confined to the FFT queue. An old AVPlayer tap can outlive its replacement.
+    private weak var videoRing: VideoAudioSampleRing?
+    private var videoTimer: DispatchSourceTimer?
 
     var realtimeAnalysisGeneration: Int {
         tapGeneration.load(ordering: .acquiring)
@@ -145,8 +148,10 @@ nonisolated final class SpectrumAnalyzer: @unchecked Sendable {
         generation += 1
         let next = generation
         queue.async {
+            // isCurrent acquires stateLock, so the timer sees the tapGeneration store below.
             guard self.isCurrent(next) else { return }
             reset(next)
+            self.updateVideoTimer()
         }
         tapGeneration.store(playbackActive && analysisEnabled ? next : 0, ordering: .releasing)
     }
@@ -268,18 +273,41 @@ nonisolated extension SpectrumAnalyzer {
         }
     }
 
-    func makeVideoSampleTimer(for ring: VideoAudioSampleRing) -> DispatchSourceTimer {
+    func videoActivityChanged(for ring: VideoAudioSampleRing) {
+        queue.async {
+            // Late prepare/unprepare of an inactive source must not displace the current one.
+            if ring.isActive, self.videoRing !== ring {
+                self.videoRing = ring
+                self.videoSamples.reset()
+                self.resetAnalysisState()
+            }
+            self.updateVideoTimer()
+        }
+    }
+
+    private func updateVideoTimer() {
+        guard realtimeAnalysisGeneration != 0, videoRing?.isActive == true else {
+            videoTimer?.cancel()
+            videoTimer = nil
+            return
+        }
+        guard videoTimer == nil else { return }
         // Drain on the FFT queue: if analysis falls behind, the ring fills and drops
         // visualization input instead of accumulating an unbounded dispatch backlog.
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(8), leeway: .milliseconds(1))
-        timer.setEventHandler { [weak ring] in
-            guard let ring else { return }
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            guard let ring = self.videoRing, ring.isActive, self.realtimeAnalysisGeneration != 0 else {
+                self.updateVideoTimer()
+                return
+            }
             ring.drain { batch in
                 self.analyzeVideoSamples(batch) { ring.isCurrent(batch) }
             }
         }
-        return timer
+        videoTimer = timer
+        timer.resume()
     }
 
     func analyze(

@@ -157,7 +157,7 @@ nonisolated enum LibrarySortField: String, CaseIterable, Identifiable, Sendable 
         return sorted
     }
 
-    private func isOrderedBefore<Item: LibraryListItemValues>(
+    func isOrderedBefore<Item: LibraryListItemValues>(
         _ lhs: Item, _ rhs: Item, direction: LibrarySortDirection
     ) -> Bool {
         let comparison = compare(lhs, rhs)

@@ -8,6 +8,7 @@ nonisolated final class AudioLoudnessNormalization: @unchecked Sendable {
     private let waitBeforeMeasuring: @Sendable () async throws -> Void
     private let applyGain: @Sendable (Float) -> Void
     private var currentURL: URL?
+    private var loadedVersion: AudioFileVersion?
     private var isEnabled = false
     private var measuredGain: Float?
     private var generation = 0
@@ -19,9 +20,7 @@ nonisolated final class AudioLoudnessNormalization: @unchecked Sendable {
         controlQueue: DispatchQueue,
         cachedGain: @escaping @Sendable (URL) -> Float? = { AudioLoudnessNormalizer.cachedGain(for: $0) },
         measure: @escaping @Sendable (URL) async throws -> Float = { url in
-            try await ExtendedAudioSource.withCancellableCacheWaits {
-                try AudioLoudnessNormalizer.cachedOrMeasuredGain(for: url)
-            }
+            try await AudioLoudnessNormalizer.playbackGain(for: url)
         },
         waitBeforeMeasuring: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(1)) },
         applyGain: @escaping @Sendable (Float) -> Void
@@ -56,13 +55,17 @@ nonisolated final class AudioLoudnessNormalization: @unchecked Sendable {
         resume()
     }
 
-    func load(_ url: URL?) {
+    func load(
+        _ url: URL?, version: AudioFileVersion? = nil, preload: AudioPreload? = nil, startMeasurement: Bool = true
+    ) {
         dispatchPrecondition(condition: .onQueue(controlQueue))
         cancel()
         currentURL = url
-        measuredGain = nil
-        applyGain(0)
-        resume()
+        loadedVersion = version
+        let candidate = isEnabled && preload?.url == url && preload?.version == version ? preload : nil
+        measuredGain = candidate?.readyGain.map(Self.bounded)
+        applyGain(gainForPlayback)
+        if startMeasurement { resume(preload: candidate) }
     }
 
     func cancel() {
@@ -72,17 +75,34 @@ nonisolated final class AudioLoudnessNormalization: @unchecked Sendable {
         task = nil
     }
 
-    func resume() {
+    private static func bounded(_ gain: Float) -> Float {
+        gain.isFinite ? max(
+            AudioLoudnessNormalizer.minimumGainDecibels,
+            min(AudioLoudnessNormalizer.maximumGainDecibels, gain)
+        ) : 0
+    }
+
+    func resume(preload: AudioPreload? = nil) {
         dispatchPrecondition(condition: .onQueue(controlQueue))
         guard isEnabled, measuredGain == nil, task == nil, let url = currentURL else { return }
         let generation = generation
         task = Task.detached(
             executorPreference: BlockingWorkExecutor.shared, priority: .utility
-        ) { [weak self, cachedGain, measure, waitBeforeMeasuring, controlQueue] in
-            let gain: Float?
+        ) { [weak self, cachedGain, measure, waitBeforeMeasuring, controlQueue, loadedVersion] in
+            var gain: Float?
             do {
                 try Task.checkCancellation()
-                if let storedGain = cachedGain(url) {
+                let version = AudioFileVersion(url)
+                if let loadedVersion, loadedVersion != version { throw CancellationError() }
+                if let preload {
+                    // Only this background measurement waits. Playback starts at unity in the meantime.
+                    await withTaskCancellationHandler {
+                        await preload.task.value
+                    } onCancel: { preload.task.cancel() }
+                    try Task.checkCancellation()
+                    guard preload.version == version else { throw CancellationError() }
+                }
+                if let storedGain = preload?.readyGain ?? cachedGain(url) {
                     gain = storedGain
                 } else {
                     try await waitBeforeMeasuring()
@@ -91,22 +111,18 @@ nonisolated final class AudioLoudnessNormalization: @unchecked Sendable {
                     try Task.checkCancellation()
                     gain = measuredGain
                 }
+                guard version == AudioFileVersion(url) else { throw CancellationError() }
             } catch {
                 gain = Task.isCancelled || error is CancellationError ? nil : 0
             }
-            controlQueue.async { [weak self] in
+            controlQueue.async { [weak self, gain] in
                 guard let self,
                       self.generation == generation,
                       self.currentURL == url,
                       self.isEnabled else { return }
                 self.task = nil
                 guard let gain else { return }
-                let clampedGain = gain.isFinite
-                    ? max(
-                        AudioLoudnessNormalizer.minimumGainDecibels,
-                        min(AudioLoudnessNormalizer.maximumGainDecibels, gain)
-                    )
-                    : 0
+                let clampedGain = Self.bounded(gain)
                 self.measuredGain = clampedGain
                 self.applyGain(clampedGain)
             }

@@ -83,6 +83,32 @@ struct VideoAudioSampleRingTests {
         #expect(count == 0)
     }
 
+    @Test func seekPrerollInTheNewEpochIsDiscardedEvenAcrossPauseAndResume() throws {
+        let buffer = try makeBuffer()
+        let state = VideoAudioTapState()
+        let ring = VideoAudioSampleRing(maxFrames: 8, format: buffer.format, state: state)
+        let epoch = state.setActive(true, seekTime: 2)
+        func submit(_ time: TimeInterval, epoch: UInt64) throws {
+            try #require(ring.enqueue(
+                buffer.mutableAudioBufferList, frameCount: 8,
+                stamp: .init(time: time, analysisGeneration: 1, sourceEpoch: epoch, startsStream: false)
+            ))
+        }
+        try submit(2 - 1_024.0 / 48_000, epoch: epoch)
+        try submit(2, epoch: epoch)
+        var times: [TimeInterval] = []
+        ring.drain { times.append($0.time) }
+        #expect(times == [2])
+        state.setActive(false)
+        try submit(1.99, epoch: state.setActive(true))
+        ring.drain { times.append($0.time) }
+        #expect(times == [2])
+        state.setActive(false, seekTime: 1) // A backward seek completes while paused.
+        try submit(1, epoch: state.setActive(true))
+        ring.drain { times.append($0.time) }
+        #expect(times == [2, 1])
+    }
+
     @Test func concurrentProducerAndConsumerPreserveWholeSlotsAcrossWraparound() throws {
         let buffer = try makeBuffer()
         let state = VideoAudioTapState()

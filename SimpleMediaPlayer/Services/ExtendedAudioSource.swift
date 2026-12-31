@@ -154,14 +154,16 @@ nonisolated enum ExtendedAudioSource {
     }
 
     /// Call from inside `withCancellableCacheWaits(_:)`; see there.
-    static func readableFile(for url: URL) throws -> ExtendedAudioCache.ReadableFile {
+    static func readableFile(
+        for url: URL, preloading: Bool = false
+    ) throws -> ExtendedAudioCache.ReadableFile {
         try Task.checkCancellation()
         guard let kind = try kind(for: url) else { return ExtendedAudioCache.ReadableFile(url: url) }
         let key = try cacheKey(for: url)
         let directory = try cacheDirectory()
         let destination = directory.appendingPathComponent(key).appendingPathExtension("caf")
         return try cache.acquireReadableFile(at: destination, create: { temporary, shouldCancel in
-            try checkDecodedSize(for: url, kind: kind)
+            try checkDecodedSize(for: url, kind: kind, preloadDirectory: preloading ? directory : nil)
             try decode(url, kind: kind, to: temporary, shouldCancel: shouldCancel)
             let byteCount = try FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? Int64 ?? 0
             guard byteCount > 0, byteCount <= maximumFileBytes else {
@@ -173,11 +175,24 @@ nonisolated enum ExtendedAudioSource {
 }
 
 nonisolated extension ExtendedAudioSource {
-    private static func checkDecodedSize(for url: URL, kind: Kind) throws {
+    private static func checkDecodedSize(for url: URL, kind: Kind, preloadDirectory: URL? = nil) throws {
         let sourceInfo = try info(for: url, kind: kind)
         let estimatedBytes = sourceInfo.duration * (sourceInfo.sampleRate ?? 0)
             * Double(sourceInfo.channelCount) * 4
         if estimatedBytes > Double(maximumFileBytes) { throw CocoaError(.fileReadTooLarge) }
+        if let preloadDirectory {
+            let capacity = try preloadDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+            guard canPredecode(
+                estimatedBytes: estimatedBytes, availableBytes: capacity.volumeAvailableCapacity,
+                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled
+            ) else { throw CancellationError() }
+        }
+    }
+
+    static func canPredecode(estimatedBytes: Double, availableBytes: Int?, lowPower: Bool) -> Bool {
+        // Leave room for CAF headers, duration rounding and foreground library writes.
+        guard !lowPower, let availableBytes, estimatedBytes.isFinite, estimatedBytes > 0 else { return false }
+        return Double(availableBytes) >= estimatedBytes + 256 * 1_024 * 1_024
     }
 
     private static func decode(
@@ -242,11 +257,12 @@ nonisolated extension ExtendedAudioSource {
     private static func cacheKey(for url: URL, attributesOf fileURL: URL) throws -> String {
         let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
         guard let size = attributes[.size] as? NSNumber,
+              let inode = attributes[.systemFileNumber] as? NSNumber,
               let modified = attributes[.modificationDate] as? Date else {
             throw CocoaError(.fileReadUnknown)
         }
         let identity = "\(decodedPCMCacheVersion)|\(url.standardizedFileURL.path)|\(size)|"
-            + "\(modified.timeIntervalSince1970)"
+            + "\(modified.timeIntervalSince1970)|\(inode)"
         return SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 

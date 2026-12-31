@@ -11,6 +11,10 @@ extension LibraryService {
         into context: ModelContext, existingItems: [MediaItem]
     ) async -> MediaImportSummary {
         guard urls.isEmpty == false else { return MediaImportSummary() }
+        // ModelContext does not keep the store alive. Even cancellation saves the already
+        // registered part of a batch after the view that started the import can disappear.
+        let container = context.container
+        defer { withExtendedLifetime(container) {} }
 
         let previousTask = importTask?.task
         let requestID = UUID()

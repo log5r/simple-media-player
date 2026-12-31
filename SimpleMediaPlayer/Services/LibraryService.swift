@@ -62,6 +62,7 @@ final class LibraryService {
     /// workers. Kept apart from `importFileLimiter` so a stalled import cannot hold up playback.
     @ObservationIgnored nonisolated let managedFileBookmarkLimiter = FileSystemWorkLimiter(limit: 2)
     // Cancelled lookups hold a slot until the worker returns. Leave playback independent of metadata reads.
+    @ObservationIgnored let preloadResolutionLimiter = FileSystemWorkLimiter(limit: 1)
     @ObservationIgnored let playbackResolutionLimiter = FileSystemWorkLimiter(limit: 2)
     @ObservationIgnored let metadataResolutionLimiter = FileSystemWorkLimiter(limit: 4)
     @ObservationIgnored var lyricsLoadRequests: [UUID: UUID] = [:]

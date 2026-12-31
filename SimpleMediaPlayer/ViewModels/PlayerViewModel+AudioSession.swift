@@ -17,7 +17,7 @@ extension PlayerViewModel {
     }
 
     // Pause cancels only the start. The selected file can finish loading and receive the latest seek.
-    func prepareMedia(for target: MediaFileTarget) {
+    func prepareMedia(for target: MediaFileTarget, preload: AudioPreload?) {
         let generation = playbackGeneration
         let title = target.item.title
         let isCurrent: @MainActor () -> Bool = { [weak self, weak item = target.item] in
@@ -28,7 +28,7 @@ extension PlayerViewModel {
             guard isCurrent() else { return }
             let url: URL
             do {
-                url = try await libraryService.playbackURL(for: target)
+                url = try await libraryService.playbackURL(for: target, preload: preload)
             } catch {
                 guard let self, isCurrent() else { return }
                 clearCurrentItem()
@@ -45,14 +45,14 @@ extension PlayerViewModel {
                 }
                 duration = videoService.duration > 0 ? videoService.duration : duration
             } else {
-                loadAudio(url)
+                loadAudio(url, preload: preload?.url == url ? preload : nil)
             }
             pendingMediaLoad = nil
             if currentTime > 0 { seek(to: currentTime) }
         }
     }
 
-    private func loadAudio(_ url: URL) {
+    private func loadAudio(_ url: URL, preload: AudioPreload?) {
         let analysis = musicAnalysis.load(url: url)
         if isPlayingTransientItem {
             // A queued library track may outlive cancelled Music cache writes.
@@ -62,7 +62,7 @@ extension PlayerViewModel {
                 await analysis?.value
             }
         }
-        audioEngine.load(url: url)
+        audioEngine.load(url: url, preload: preload)
     }
 
     private func loadVideo(_ url: URL, isCurrent: @escaping @MainActor () -> Bool) async {

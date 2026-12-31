@@ -18,3 +18,9 @@ extension PlayerViewModel {
         await pendingPlaybackStart?.value
     }
 }
+
+extension FakeMediaURLResolver {
+    func preloadURL(for target: MediaFileTarget) async throws -> URL {
+        try await playbackURL(for: target)
+    }
+}

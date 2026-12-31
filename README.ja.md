@@ -45,6 +45,8 @@ xcodebuild -project SimpleMediaPlayer.xcodeproj -scheme SimpleMediaPlayer build
 xcodebuild -project SimpleMediaPlayer.xcodeproj -scheme SimpleMediaPlayer test
 ```
 
+macOSで `./scripts/benchmark-library.py` を実行すると、実際のライブラリと分離したインメモリストアで、1万・5万・10万曲の一覧表示、検索、並べ替え、プレイリスト追加候補、500件追加中のスクロールを各3回計測します。結果は `.build/library-*/` に保存されます。対象コミットや曲数の指定方法は `./scripts/benchmark-library.py --help` で確認できます。
+
 ## Xcodeのデバッガーを使わずに起動する
 
 リポジトリ内の起動スクリプトを使うと、Xcodeからデバッグ実行せずに、通常のmacOSアプリとしてビルド・起動できます。

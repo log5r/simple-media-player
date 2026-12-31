@@ -10,7 +10,11 @@ final class PlayerViewModel {
         get { playbackTarget?.item }
         set { playbackTarget = newValue.map(MediaFileTarget.init) }
     }
-    var playbackQueue = PlaybackQueue()
+    @ObservationIgnored let audioPreloadLimiter = FileSystemWorkLimiter(limit: 1)
+    @ObservationIgnored var nextAudio: NextAudioRequest?
+    var playbackQueue = PlaybackQueue() {
+        didSet { updateAudioPreload() }
+    }
     var queue: [MediaItem] { playbackQueue.entries.map(\.item) }
     var queuePosition: Int? { playbackQueue.currentIndex.map { $0 + 1 } }
     var videoResume = VideoResumeState.idle
@@ -19,6 +23,7 @@ final class PlayerViewModel {
         didSet {
             if isPlaying { isPaused = false }
             guard isPlaying != oldValue else { return }
+            updateAudioPreload()
             audioFrame.isPlaying = isPlaying
             updateVisualizerIdle()
             resetVisualizationInput()
@@ -201,7 +206,9 @@ extension PlayerViewModel {
         loadCurrentEntry()
     }
 
-    func loadCurrentEntry(allowResume: Bool = true, startImmediately: Bool = true) {
+    func loadCurrentEntry(
+        allowResume: Bool = true, startImmediately: Bool = true, preload: AudioPreload? = nil
+    ) {
         guard let item = playbackQueue.current?.item else { return }
         endVideoResumeSession()
         cancelPendingPlaybackStart()
@@ -232,7 +239,7 @@ extension PlayerViewModel {
         isPlaying = false
 
         beginVideoResumeSession(allowResume: allowResume)
-        prepareMedia(for: target)
+        prepareMedia(for: target, preload: preload)
         if startImmediately { requestPlaybackStart() }
     }
 
@@ -330,7 +337,10 @@ extension PlayerViewModel {
             cancelPendingPlaybackStart()
             cancelPendingMediaLoad()
             playbackGeneration &+= 1
-            if isPlaying { observePlaybackFinish() }
+            if isPlaying {
+                observePlaybackFinish()
+                updateAudioPreload()
+            }
         }
         audioEngine.resetEngine()
     }
