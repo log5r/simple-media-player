@@ -32,15 +32,21 @@ struct MediaFileTarget {
 }
 
 extension LibraryService {
-    func resolveFile(_ target: MediaFileTarget, limiter: FileSystemWorkLimiter) async throws -> URL {
+    func resolveFile(
+        _ target: MediaFileTarget, limiter: FileSystemWorkLimiter, qos: DispatchQoS = .userInitiated
+    ) async throws -> URL {
         try target.validate(in: self)
         let url = try await FileSystemWorkQueue.runCancellable(
-            qos: .userInitiated, limiter: limiter
+            qos: qos, limiter: limiter
         ) { [self, reference = target.reference] in
             resolvedURL(for: reference)
         }
         try target.validate(in: self)
         return url
+    }
+
+    func preloadURL(for target: MediaFileTarget) async throws -> URL {
+        try await resolveFile(target, limiter: preloadResolutionLimiter, qos: .utility)
     }
 
     func playbackURL(for target: MediaFileTarget) async throws -> URL {

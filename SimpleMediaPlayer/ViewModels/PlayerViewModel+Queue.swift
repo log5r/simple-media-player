@@ -32,9 +32,10 @@ extension PlayerViewModel {
         playQueueIndex(index)
     }
 
-    private func playQueueIndex(_ index: Int) {
+    private func playQueueIndex(_ index: Int, allowResume: Bool = true) {
+        let preload = preloadForSelection(at: index)
         playbackQueue.select(index)
-        loadCurrentEntry()
+        loadCurrentEntry(allowResume: allowResume, preload: preload)
     }
 
     /// The engines also check their own segment/seek IDs. Bind each callback to the particular
@@ -49,8 +50,7 @@ extension PlayerViewModel {
             if video { self.endVideoResumeSession(finished: true) }
             guard let index = self.playbackQueue.automaticNextIndex else { return self.stop() }
             let restarting = index == self.playbackQueue.currentIndex
-            self.playbackQueue.select(index)
-            self.loadCurrentEntry(allowResume: !restarting)
+            self.playQueueIndex(index, allowResume: !restarting)
         }
         if video {
             videoService.onFinished = finish

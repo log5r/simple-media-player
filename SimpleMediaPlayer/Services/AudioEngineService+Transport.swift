@@ -99,7 +99,7 @@ nonisolated extension AudioEngineService {
         }
     }
 
-    func load(url: URL) {
+    func load(url: URL, preload: AudioPreload? = nil) {
         let requestID = UUID()
         // キュー投入前に旧曲のシークを消し、このload後に要求されたシークは残す。
         stateLock.lock()
@@ -117,9 +117,11 @@ nonisolated extension AudioEngineService {
             self.preparationTask = Task.detached(
                 executorPreference: BlockingWorkExecutor.shared, priority: .userInitiated
             ) {
-                await ExtendedAudioSource.withCancellableCacheWaits {
-                    self.prepareAudio(url: url, generation: generation, requestID: requestID)
-                }
+                await withTaskCancellationHandler {
+                    await ExtendedAudioSource.withCancellableCacheWaits {
+                        self.prepareAudio(url: url, preload: preload, generation: generation, requestID: requestID)
+                    }
+                } onCancel: { preload?.task.cancel() }
             }
             self.performStop(reset: true)
             self.releaseLoadedAudio()
@@ -129,22 +131,16 @@ nonisolated extension AudioEngineService {
         }
     }
 
-    func prepareAudio(url: URL, generation: Int, requestID: UUID) {
+    func prepareAudio(url: URL, preload: AudioPreload?, generation: Int, requestID: UUID) {
         do {
-            let readableFile = try openReadableFile(url)
-            do {
-                try Task.checkCancellation()
-                let file = try AVAudioFile(forReading: readableFile.url)
-                // An empty file would finish immediately and keep reloading itself on repeat.
-                guard file.length > 0 else { throw CocoaError(.fileReadCorruptFile) }
-                try Task.checkCancellation()
-                controlQueue.async {
-                    self.acceptPreparedAudio(file, readableFile: readableFile, url: url,
-                                             generation: generation, requestID: requestID)
-                }
-            } catch {
-                readableFile.release()
-                throw error
+            try Task.checkCancellation()
+            let prepared = preload?.takeAudio(for: url)
+            let audio = try prepared ?? PreparedAudio(url: url, readable: openReadableFile(url))
+            let candidate = prepared == nil ? nil : preload
+            try Task.checkCancellation()
+            controlQueue.async {
+                self.acceptPreparedAudio(audio, preload: candidate, url: url,
+                                         generation: generation, requestID: requestID)
             }
         } catch {
             let message = error is CancellationError ? nil : error.localizedDescription
@@ -160,21 +156,22 @@ nonisolated extension AudioEngineService {
     }
 
     func acceptPreparedAudio(
-        _ file: AVAudioFile, readableFile: ExtendedAudioCache.ReadableFile,
-        url: URL, generation: Int, requestID: UUID
+        _ audio: PreparedAudio, preload: AudioPreload?, url: URL, generation: Int, requestID: UUID
     ) {
-        guard generation == loadGeneration, isActiveLoad(requestID) else {
-            readableFile.release()
-            return
-        }
+        guard generation == loadGeneration, isActiveLoad(requestID) else { return }
         preparationTask = nil
-        currentReadableFile = readableFile
+        let file = audio.file
+        currentReadableFile = audio.readable
         audioFile = file
         sampleRate = file.fileFormat.sampleRate
-        loudnessNormalization.load(url)
+        // A pause or stop can arrive while opening the file. Keep a ready gain, but defer
+        // any remaining measurement until the next performPlay().
+        loudnessNormalization.load(
+            url, version: audio.version, preload: preload, startMeasurement: playWhenReady
+        )
         let duration = Double(file.length) / file.fileFormat.sampleRate
         setCachedDuration(duration)
-        let bitrateKbps = Self.estimatedBitrateKbps(url: url, duration: duration)
+        let bitrateKbps = audio.bitrateKbps
         let formatInfo = MediaFormatInfo(
             sampleRateHz: file.fileFormat.sampleRate,
             bitrateKbps: bitrateKbps > 0 ? bitrateKbps : nil

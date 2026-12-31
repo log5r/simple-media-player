@@ -4,6 +4,7 @@ extension PlayerViewModel {
     func setVolumeNormalizationEnabled(_ enabled: Bool) {
         volumeNormalizationEnabled = enabled
         audioEngine.setVolumeNormalizationEnabled(enabled)
+        updateAudioPreload()
     }
 
     func setEqualizerEnabled(_ enabled: Bool) {

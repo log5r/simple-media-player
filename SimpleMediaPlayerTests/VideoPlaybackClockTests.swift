@@ -187,6 +187,9 @@ struct VideoPlaybackClockTests {
         }
         #expect(positions.count >= 3)
         service.pause()
+        // AVPlayer's requested rate can reach zero before the item timebase stops.
+        let timebase = try #require(service.player.currentItem?.timebase)
+        try await waitUntil { CMTimebaseGetEffectiveRate(timebase) == 0 }
         let pausedTime = service.currentTime
         try await Task.sleep(for: .milliseconds(80))
         #expect(abs(service.currentTime - pausedTime) < 0.03)
@@ -224,7 +227,8 @@ struct VideoPlaybackClockTests {
         analyzer.setPlaybackActive(true, currentTime: 2)
         let soughtAt = frames.count
         try await waitUntil { frames.dropFirst(soughtAt).contains { $0.isPlaying && $0.currentTime >= 2 } }
-        #expect(frames.dropFirst(soughtAt).allSatisfy { $0.currentTime >= 2 })
+        let soughtTimes = frames.dropFirst(soughtAt).map(\.currentTime)
+        #expect(soughtTimes.allSatisfy { $0 >= 2 }, "Post-seek frames \(soughtTimes)")
 
         service.stop()
         analyzer.setPlaybackActive(false, currentTime: 0)
@@ -265,6 +269,37 @@ struct VideoPlaybackClockTests {
 }
 
 extension VideoPlaybackClockTests {
+    @Test func hiddenVisualizationAllowsPlaybackAndEqualizerChanges() async throws {
+        let url = try await makeSilentAudio(withTone: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let analyzer = SpectrumAnalyzer()
+        var frames: [AudioFrameData] = []
+        analyzer.onFrame = { frames.append($0) }
+        let service = VideoPlayerService(analyzer: analyzer)
+        defer { service.close() }
+        service.setVolume(0)
+        await service.load(url: url)
+        analyzer.setPlaybackActive(true, currentTime: 0)
+        service.play()
+        try await waitUntil { frames.contains { !$0.isSilent } && service.currentTime > 0 }
+
+        analyzer.setAnalysisEnabled(false)
+        frames.removeAll()
+        let hiddenAt = service.currentTime
+        service.setEqualizer(EqualizerSettings(
+            isEnabled: true, preampDecibels: -12, bandGains: Array(repeating: 0, count: EqualizerSettings.bandCount)
+        ))
+        try await waitUntil { service.currentTime > hiddenAt + 0.15 }
+        #expect(frames.isEmpty)
+
+        // Check the post-EQ tap while keeping the device output muted.
+        analyzer.setAnalysisEnabled(true)
+        try await waitUntil { frames.contains { !$0.isSilent } }
+        let attenuated = try #require(frames.last?.rmsL)
+        service.setEqualizer(.flat)
+        try await waitUntil { frames.contains { $0.rmsL > attenuated + 0.1 } }
+    }
+
     enum EndCheckpoint: CaseIterable { case pause, stop, next, seek }
 
     @Test(arguments: EndCheckpoint.allCases, [false, true])

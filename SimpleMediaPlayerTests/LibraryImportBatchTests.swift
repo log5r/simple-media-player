@@ -184,3 +184,39 @@ struct LibraryImportBatchTests {
         }
     }
 }
+
+extension LibraryImportBatchTests {
+    @Test func cancellationKeepsTheStoreAliveThroughTheFinalSave() async throws {
+        let fixture = try InspectionFixture(recorder: ImportOperationRecorder())
+        defer { fixture.remove() }
+        let url = try fixture.makeAudio(named: "cancel.wav")
+        let schema = LibrarySchema.make()
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        var owner: ModelContainer? = try ModelContainer(for: schema, configurations: [configuration])
+        let context = try #require(owner?.mainContext)
+        let hold = ImportRegistrationHold()
+        defer { hold.release() }
+        var saved = false
+        let service = LibraryService(
+            mediaDirectoryURL: fixture.mediaDirectory, removalJournal: fixture.journal, libraryID: fixture.libraryID,
+            saveContext: { [weak store = owner] context in
+                // Calling save on a detached context traps. Report a regression without crashing the host.
+                guard store != nil else { return }
+                try context.save()
+                saved = true
+            },
+            beforeImportRegistration: hold.hold
+        )
+        let task = Task {
+            defer { hold.taskEnded() }
+            return await service.importFiles(from: [url], into: context, existingItems: [])
+        }
+        try #require(await hold.waitUntilHeld())
+        task.cancel()
+        owner = nil
+        hold.release()
+        let result = await task.value
+        #expect(result.createdCount == 0)
+        #expect(saved)
+    }
+}

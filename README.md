@@ -50,6 +50,12 @@ xcodebuild -project SimpleMediaPlayer.xcodeproj -scheme SimpleMediaPlayer build
 xcodebuild -project SimpleMediaPlayer.xcodeproj -scheme SimpleMediaPlayer test
 ```
 
+On macOS, run `./scripts/benchmark-library.py` to measure initial display, search,
+sorting, playlist candidates, and scrolling while adding 500 tracks. It runs
+three trials each with 10,000, 50,000, and 100,000 tracks in an isolated
+in-memory store and writes results to `.build/library-*/`. Use
+`./scripts/benchmark-library.py --help` to select a commit or library size.
+
 ## Run Outside Xcode Debugging
 
 Use the repository-local launch script to build and run a normal macOS app

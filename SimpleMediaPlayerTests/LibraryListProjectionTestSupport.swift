@@ -67,7 +67,7 @@ nonisolated enum LibraryListObservedField: CaseIterable {
 nonisolated final class LibraryListComputationProbe: @unchecked Sendable {
     private struct Call {
         let snapshot: LibraryListSnapshot
-        var continuation: CheckedContinuation<[UUID], Never>?
+        var continuation: CheckedContinuation<LibraryListResult, Never>?
     }
 
     private let lock = NSLock()
@@ -78,7 +78,7 @@ nonisolated final class LibraryListComputationProbe: @unchecked Sendable {
     var count: Int { lock.withLock { calls.count } }
     var wasMainThread: Bool { lock.withLock { mainThread } }
 
-    func compute(_ snapshot: LibraryListSnapshot) async -> [UUID] {
+    func compute(_ snapshot: LibraryListSnapshot) async -> LibraryListResult {
         await withCheckedContinuation { continuation in
             let closed = lock.withLock {
                 guard !isClosed else { return true }
@@ -86,7 +86,7 @@ nonisolated final class LibraryListComputationProbe: @unchecked Sendable {
                 calls.append(Call(snapshot: snapshot, continuation: continuation))
                 return false
             }
-            if closed { continuation.resume(returning: []) }
+            if closed { continuation.resume(returning: LibraryListResult(identifiers: [])) }
         }
     }
 
@@ -98,7 +98,12 @@ nonisolated final class LibraryListComputationProbe: @unchecked Sendable {
             calls[index].continuation = nil
             return call
         }
-        call.continuation?.resume(returning: identifiers ?? call.snapshot.identifiers())
+        let result = call.snapshot.result()
+        if let identifiers {
+            call.continuation?.resume(returning: LibraryListResult(identifiers: identifiers, entryIDs: result.entryIDs))
+        } else {
+            call.continuation?.resume(returning: result)
+        }
     }
 
     func finishAll() {
@@ -108,6 +113,10 @@ nonisolated final class LibraryListComputationProbe: @unchecked Sendable {
             for index in calls.indices { calls[index].continuation = nil }
             return pending
         }
-        for call in pending { call.continuation?.resume(returning: []) }
+        for call in pending { call.continuation?.resume(returning: LibraryListResult(identifiers: [])) }
     }
+}
+
+extension LibraryListSnapshot {
+    nonisolated func identifiers() -> [UUID] { result().identifiers }
 }

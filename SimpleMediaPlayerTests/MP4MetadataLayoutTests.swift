@@ -18,7 +18,11 @@ struct MP4MetadataLayoutTests {
         let metadata = try await AVURLAsset(url: fixture.url).load(.commonMetadata)
         let title = try #require(metadata.first { $0.commonKey == .commonKeyTitle })
         #expect(try await title.load(.stringValue) == "New AAC title")
-        #expect(try decodedAudio(at: fixture.url) == audioBefore)
+        let audioAfter = try decodedAudio(at: fixture.url)
+        // AAC decoding can differ in the last few Float bits on macOS. Check every
+        // sample and keep the byte-exact comparison of the encoded payload below.
+        #expect(audioAfter.count == audioBefore.count)
+        #expect(zip(audioAfter, audioBefore).allSatisfy { abs($0 - $1) <= 2 * Float.ulpOfOne })
         #expect(try content(of: ["mdat"], in: Data(contentsOf: fixture.url)) == content(of: ["mdat"], in: original))
     }
 

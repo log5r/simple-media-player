@@ -20,6 +20,27 @@ nonisolated enum AudioLoudnessNormalizer {
         return AudioLoudnessCache.entryURL(for: url, in: cacheDirectory).flatMap(AudioLoudnessCache.read(at:))
     }
 
+    /// The current track and its next occurrence can be the same file (including Repeat One).
+    /// Recheck the disk cache after taking the slot. A cancelled producer leaves the next reader free to retry.
+    static func playbackGain(for url: URL, preloading: Bool = false) async throws -> Float {
+        let key = url.standardizedFileURL
+        let limiter = measurements.register(key)
+        defer { measurements.unregister(key) }
+        try await limiter.acquire()
+        defer { limiter.release() }
+        let version = AudioFileVersion(url)
+        let gain = try await ExtendedAudioSource.withCancellableCacheWaits {
+            try cachedOrMeasuredGain(
+                for: url, cacheDirectory: AudioLoudnessCache.defaultDirectory,
+                cacheFailure: !preloading, measure: measuredGain
+            )
+        }
+        guard version == AudioFileVersion(url) else { throw CancellationError() }
+        return gain
+    }
+
+    private static let measurements = LoudnessMeasurements()
+
     static func cachedOrMeasuredGain(
         for url: URL, cacheDirectory: URL? = AudioLoudnessCache.defaultDirectory
     ) throws -> Float {
@@ -29,6 +50,7 @@ nonisolated enum AudioLoudnessNormalizer {
     static func cachedOrMeasuredGain(
         for url: URL,
         cacheDirectory: URL?,
+        cacheFailure: Bool = true,
         measure: (URL) throws -> Float
     ) throws -> Float {
         try Task.checkCancellation()
@@ -50,6 +72,7 @@ nonisolated enum AudioLoudnessNormalizer {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
+            guard cacheFailure else { throw error }
             gain = 0
         }
         try Task.checkCancellation()
@@ -187,6 +210,27 @@ nonisolated enum AudioLoudnessNormalizer {
                 peakAmplitude = max(peakAmplitude, abs(sample))
                 blockSquareSum += Double(sample) * Double(sample)
             }
+        }
+    }
+}
+
+/// The lock only protects registration. Audio I/O and waiting for a slot run outside it.
+private nonisolated final class LoudnessMeasurements: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [URL: (limiter: FileSystemWorkLimiter, users: Int)] = [:]
+
+    func register(_ url: URL) -> FileSystemWorkLimiter {
+        lock.withLock {
+            let entry = entries[url] ?? (FileSystemWorkLimiter(limit: 1), 0)
+            entries[url] = (entry.limiter, entry.users + 1)
+            return entry.limiter
+        }
+    }
+
+    func unregister(_ url: URL) {
+        lock.withLock {
+            guard let entry = entries[url] else { return }
+            entries[url] = entry.users == 1 ? nil : (entry.limiter, entry.users - 1)
         }
     }
 }
