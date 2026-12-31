@@ -10,7 +10,12 @@ extension XCTestCase {
         }
         let service = XCUIDevice.shared.voiceOverService
         let wasEnabled = service.isEnabled
-        if !wasEnabled { try service.enable() }
+        if !wasEnabled {
+            addTeardownBlock { @MainActor in
+                if service.isEnabled { try service.disable() }
+            }
+            try service.enable()
+        }
         defer {
             if !wasEnabled { XCTAssertNoThrow(try service.disable()) }
         }
