@@ -234,11 +234,8 @@ extension PlayerViewModel {
         endVideoResumeSession()
         cancelPendingPlaybackStart()
         cancelPendingMediaLoad()
-        playbackGeneration &+= 1
-        transportGeneration &+= 1
+        beginEntry()
         needsReload = false
-        // Selecting a track supersedes a pending deferred request, including its failure report.
-        deferredPlaybackRequestID = nil
         // Silence the old track immediately. Its engine callbacks cannot update the pending selection.
         if isVideoMode || !item.isVideo { videoService.close() }
         if item.isVideo {
@@ -262,6 +259,12 @@ extension PlayerViewModel {
         beginVideoResumeSession(allowResume: allowResume)
         prepareMedia(for: target, preload: preload)
         if startImmediately { requestPlaybackStart() }
+    }
+
+    func beginEntry() {
+        playbackGeneration &+= 1
+        transportGeneration &+= 1
+        deferredPlaybackRequestID = nil
     }
 
     func togglePlayPause() {

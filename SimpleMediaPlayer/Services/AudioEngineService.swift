@@ -51,6 +51,8 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     var preparationTask: Task<Void, Never>?
     var loadGeneration = 0
     var playWhenReady = false
+    var gapless: GaplessReservation?
+    var scheduledEndTime: TimeInterval = 0
     var playbackSegments: AudioPlaybackSegments?
     var loopFrames: Range<AVAudioFramePosition>?
     var loopReader: AudioLoopReader?
@@ -72,6 +74,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     var displayIsPlaying = false
     // Cleared as soon as a transport request supersedes the segment still audible on the control queue.
     var analysisStartTime: (hostTime: UInt64, lastRenderedSample: AVAudioFramePosition?)?
+    var pendingBoundaryID: UUID?
     var displayRate: Double = 1.0
     var cachedDuration: TimeInterval = 0
     var pendingSeek: PendingSeek?

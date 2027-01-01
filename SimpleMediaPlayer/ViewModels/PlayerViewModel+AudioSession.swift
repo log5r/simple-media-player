@@ -7,6 +7,7 @@ extension PlayerViewModel {
             guard let self, isPlaying, !isVideoMode, pendingMediaLoad == nil else { return }
             listeningHistory.observe(playbackTarget, output: true)
             anchorNowPlaying(at: audioEngine.currentTime)
+            prepareGaplessPlayback()
         }
         audioEngine.onError = { [weak self] failure in
             guard let self, !isVideoMode, pendingMediaLoad == nil, !needsReload else { return }
@@ -63,7 +64,7 @@ extension PlayerViewModel {
         audioEngine.load(url: url, preload: preload)
     }
 
-    private func trackTransientAnalysis(_ analysis: Task<Void, Never>?) {
+    func trackTransientAnalysis(_ analysis: Task<Void, Never>?) {
         guard isPlayingTransientItem, let analysis else { return }
         // A queued library track may outlive cancelled Music cache writes, including optional analyses.
         let previous = transientAnalysis
