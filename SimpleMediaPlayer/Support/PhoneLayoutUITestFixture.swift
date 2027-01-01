@@ -47,9 +47,11 @@ enum PhoneLayoutUITestFixture {
         fillAudio(buffer)
         let playlist = Playlist(name: "Layout Playlist")
         context.insert(playlist)
-        let duration = ProcessInfo.processInfo.arguments.contains("--ui-testing-duo-long-playback") ? 180 : 60
+        let arguments = ProcessInfo.processInfo.arguments
+        let normalDuration = arguments.contains("--ui-testing-duo-long-playback") ? 180 : 60
         let videoURL = try videoFixtureURL()
         for index in 1...3 {
+            let duration = index == 1 && arguments.contains("--ui-testing-gapless") ? 8 : normalDuration
             let url = (index == 1 ? videoURL : nil)
                 ?? FileManager.default.temporaryDirectory.appendingPathComponent("phone-layout-\(index).wav")
             if url.pathExtension == "wav" {

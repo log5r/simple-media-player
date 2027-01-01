@@ -20,6 +20,8 @@ Choose **Play Next** or **Play Last** from a track’s menu to queue it, even if
 
 Shuffle reorders the tracks after the current one. If Repeat All is on, Shuffle also reorders the tracks that play after the queue wraps. Turning Shuffle off restores the original order with additions and removals applied. Repeat cycles through Off, All, and One. You can still skip to the next track while repeating one track.
 
+For gapless playback, queue tracks with the same sample rate and channel layout. When the next track is ready in time, playback continues automatically and keeps any recorded silence. Compressed files may retain padding if the decoder cannot identify it. If formats differ or preloading is unavailable, the player finishes the current track before loading the next one.
+
 Select a timed lyric to jump to that line. Paused playback stays paused. After scrolling manually, choose **Follow Current Line** to resume automatic scrolling.
 
 When you reopen an unfinished library video, choose whether to resume or start from the beginning. Finishing the video or deleting it from the library clears the saved position.

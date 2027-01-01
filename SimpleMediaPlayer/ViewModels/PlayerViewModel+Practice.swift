@@ -20,6 +20,14 @@ extension PlayerViewModel {
         } else {
             listeningHistory.pause(playbackTarget)
             audioEngine.seek(to: target, autoPlay: isPlaying, loop: practice.active)
+            // Re-arm on output start. Scrubbing can reuse an open which has not yet
+            // been handed to the player node.
+            nextAudio?.reservation?.cancel()
+            nextAudio?.reservation = nil
+            if nextAudio?.audio?.wasConsumed == true {
+                nextAudio = nil
+                updateAudioPreload()
+            }
         }
         // Invalidate chunks scheduled for the position before this seek.
         resetVisualizationInput()

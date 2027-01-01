@@ -10,6 +10,7 @@ nonisolated extension AudioEngineService {
             min(AudioLoudnessNormalizer.maximumGainDecibels, decibels)
         )
         let start = loudnessGain.bypass ? 0 : loudnessGain.globalGain
+        guard start != target else { return }
         loudnessGain.bypass = false
         let steps = 10
         for step in 1...steps {
@@ -141,6 +142,7 @@ nonisolated extension AudioEngineService {
             for _ in 0..<4 { try scheduleLoopBuffer() }
             return
         }
+        scheduledEndTime = Double(file.length - frame) / sampleRate
         playbackSegments = AudioPlaybackSegments(
             nextFrame: frame, length: file.length, maximumFrameCount: maximumSegmentFrameCount
         )
@@ -149,7 +151,7 @@ nonisolated extension AudioEngineService {
         scheduleNextSegment(of: file)
     }
 
-    private func scheduleNextSegment(of file: AVAudioFile) {
+    func scheduleNextSegment(of file: AVAudioFile) {
         guard let segment = playbackSegments?.next() else { return }
         let generation = scheduleGeneration
         playerNode.scheduleSegment(
@@ -168,16 +170,26 @@ nonisolated extension AudioEngineService {
 
     func segmentCompleted(_ segment: AudioPlaybackSegments.Segment, generation: Int) {
         // stop() also invokes callbacks. A stale callback must neither refill nor finish a new schedule.
-        guard generation == scheduleGeneration, engine.isRunning, let audioFile else { return }
-        if segment.isLast {
-            finishPlayback(at: segment.endFrame)
+        guard engine.isRunning, let audioFile else { return }
+        if let gapless, generation == gapless.previousGeneration {
+            if segment.isLast { reachBoundary(gapless) }
+            return
+        }
+        guard generation == scheduleGeneration else { return }
+        if !segment.isLast {
+            scheduleNextSegment(of: gapless?.audio.file ?? audioFile)
+        } else if let gapless {
+            // The next file can end before the main actor has accepted a very short track.
+            gapless.finished = true
         } else {
-            scheduleNextSegment(of: audioFile)
+            finishPlayback(at: segment.endFrame)
         }
     }
 
     func invalidateScheduledSegment() {
         scheduleGeneration += 1
+        gapless = nil
+        stateLock.withLock { pendingBoundaryID = nil }
         playbackSegments = nil
         loopReader = nil
     }
@@ -264,6 +276,7 @@ nonisolated extension AudioEngineService {
         displayLoop = loop
         displayBaseTime = time
         displayElapsedTime = 0
+        displayOverflow = 0
         displayLatencyRemaining = latency
         stateLock.unlock()
     }
@@ -296,7 +309,9 @@ nonisolated extension AudioEngineService {
                     .truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound)
                 displayBaseTime = loop.lowerBound
             } else {
-                displayElapsedTime = min(max(0, cachedDuration - displayBaseTime), displayElapsedTime)
+                let limit = max(0, cachedDuration - displayBaseTime)
+                displayOverflow += max(0, displayElapsedTime - limit)
+                displayElapsedTime = min(limit, displayElapsedTime)
             }
         }
         let position = displayBaseTime + displayElapsedTime

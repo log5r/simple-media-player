@@ -30,3 +30,8 @@ extension FakeMediaURLResolver {
         try await playbackURL(for: target)
     }
 }
+
+extension FakeAudioEngine {
+    func reserveNext(_ preload: AudioPreload, advance: @escaping GaplessAdvance) {}
+    func cancelReservation() {}
+}

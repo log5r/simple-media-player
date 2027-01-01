@@ -30,6 +30,8 @@ protocol AudioPlaybackControlling: AnyObject {
     func setPlaybackRate(_ rate: Float)
     func setVolumeNormalizationEnabled(_ enabled: Bool)
     func setEqualizer(_ settings: EqualizerSettings)
+    func reserveNext(_ preload: AudioPreload, advance: @escaping GaplessAdvance)
+    func cancelReservation()
     func load(url: URL, preload: AudioPreload?)
     func play()
     func pause()

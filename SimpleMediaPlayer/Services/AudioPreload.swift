@@ -9,6 +9,11 @@ nonisolated struct PreparedAudio: @unchecked Sendable {
     let bitrateKbps: Int
     let version: AudioFileVersion?
 
+    var duration: TimeInterval { Double(file.length) / file.fileFormat.sampleRate }
+    var formatInfo: MediaFormatInfo {
+        MediaFormatInfo(sampleRateHz: file.fileFormat.sampleRate, bitrateKbps: bitrateKbps > 0 ? bitrateKbps : nil)
+    }
+
     init(url: URL, readable: ExtendedAudioCache.ReadableFile) throws {
         try Task.checkCancellation()
         self.readable = readable
@@ -63,9 +68,11 @@ nonisolated final class AudioPreload: Sendable {
         func publish(_ gain: Float) { lock.withLock { self.gain = gain } }
         var readyGain: Float? { lock.withLock { gain } }
         var readyVersion: AudioFileVersion? { lock.withLock { version } }
+        var wasConsumed: Bool { lock.withLock { version != nil && audio == nil } }
 
-        func take(invalidating: Bool = false) -> PreparedAudio? {
+        func take(invalidating: Bool = false, matching format: AVAudioFormat? = nil) -> PreparedAudio? {
             lock.withLock {
+                if let format, audio?.file.processingFormat != format { return nil }
                 defer { audio = nil }
                 if invalidating {
                     version = nil
@@ -81,6 +88,7 @@ nonisolated final class AudioPreload: Sendable {
     private let slot = ResultSlot()
     var readyGain: Float? { slot.readyGain }
     var version: AudioFileVersion? { slot.readyVersion }
+    var wasConsumed: Bool { slot.wasConsumed }
 
     init(
         url: URL, normalize: Bool, limiter: FileSystemWorkLimiter? = nil,
@@ -128,12 +136,23 @@ nonisolated final class AudioPreload: Sendable {
 
     /// Called on a blocking worker. Never wait for an unfinished speculative open.
     func takeAudio(for url: URL) -> PreparedAudio? {
-        guard self.url == url, let version else { return nil }
+        guard self.url == url, validateVersion() else { return nil }
+        return slot.take()
+    }
+
+    func validateVersion() -> Bool {
+        guard let version else { return false }
         guard version == AudioFileVersion(url) else {
             task.cancel()
             _ = slot.take(invalidating: true)
-            return nil
+            return false
         }
-        return slot.take()
+        return true
+    }
+
+    // Called on the control queue after worker validation. An incompatible file stays
+    // available for the foreground load, which will check the version again.
+    func takeValidatedAudio(matching format: AVAudioFormat) -> PreparedAudio? {
+        slot.take(matching: format)
     }
 }

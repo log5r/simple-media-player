@@ -169,13 +169,9 @@ nonisolated extension AudioEngineService {
         loudnessNormalization.load(
             url, version: audio.version, preload: preload, startMeasurement: playWhenReady
         )
-        let duration = Double(file.length) / file.fileFormat.sampleRate
+        let duration = audio.duration
         setCachedDuration(duration)
-        let bitrateKbps = audio.bitrateKbps
-        let formatInfo = MediaFormatInfo(
-            sampleRateHz: file.fileFormat.sampleRate,
-            bitrateKbps: bitrateKbps > 0 ? bitrateKbps : nil
-        )
+        let formatInfo = audio.formatInfo
         Task { @MainActor in
             guard self.isActiveLoad(requestID) else { return }
             self.onFormatLoaded?(duration, formatInfo)
