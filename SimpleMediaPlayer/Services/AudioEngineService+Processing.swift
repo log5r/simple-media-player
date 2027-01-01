@@ -276,9 +276,14 @@ nonisolated extension AudioEngineService {
         displayLoop = loop
         displayBaseTime = time
         displayElapsedTime = 0
-        displayOverflow = 0
         displayLatencyRemaining = latency
         stateLock.unlock()
+    }
+
+    // Call with stateLock held. Clamp only what we publish. A batched tap can leave
+    // the internal clock on either side of the boundary when dataPlayedBack arrives.
+    var displayPositionLocked: TimeInterval {
+        min(cachedDuration, max(0, displayBaseTime + displayElapsedTime))
     }
 
     func advanceDisplayClock(
@@ -296,7 +301,7 @@ nonisolated extension AudioEngineService {
                 let staleFrames = max(0, Double(last) - Double(time.sampleTime))
                 durationFrames = max(0, durationFrames - staleFrames)
             } else if time.isHostTimeValid, time.hostTime < start.hostTime {
-                return (displayBaseTime + displayElapsedTime, 0)
+                return (displayPositionLocked, 0)
             }
         }
         if displayIsPlaying, sampleRate > 0 {
@@ -308,13 +313,9 @@ nonisolated extension AudioEngineService {
                 displayElapsedTime = (displayBaseTime + displayElapsedTime - loop.lowerBound)
                     .truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound)
                 displayBaseTime = loop.lowerBound
-            } else {
-                let limit = max(0, cachedDuration - displayBaseTime)
-                displayOverflow += max(0, displayElapsedTime - limit)
-                displayElapsedTime = min(limit, displayElapsedTime)
             }
         }
-        let position = displayBaseTime + displayElapsedTime
+        let position = displayPositionLocked
         guard displayIsPlaying, let start = analysisStartTime,
               time.isHostTimeValid || time.isSampleTimeValid else { return (position, 0) }
         if time.isHostTimeValid, time.hostTime < start.hostTime { return (position, 0) }

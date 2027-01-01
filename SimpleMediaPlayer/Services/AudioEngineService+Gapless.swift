@@ -77,6 +77,11 @@ nonisolated extension AudioEngineService {
         }
     }
 
+    // Signed media time relative to the end of the outgoing track, under stateLock.
+    private var boundaryOffsetLocked: TimeInterval {
+        displayBaseTime + displayElapsedTime - cachedDuration
+    }
+
     func reachBoundary(_ reservation: GaplessReservation) {
         guard !reservation.reachedBoundary, let requestID = appliedPlaybackRequestID else { return }
         reservation.reachedBoundary = true
@@ -91,16 +96,17 @@ nonisolated extension AudioEngineService {
             guard let self, let position = self.stateLock.withLock({ () -> TimeInterval? in
                 guard self.activePlaybackRequestID == requestID, self.pendingBoundaryID == id else { return nil }
                 self.pendingBoundaryID = nil
-                return min(duration, self.displayOverflow)
+                return min(duration, max(0, self.boundaryOffsetLocked))
             }) else { return }
             let accepted = preload.version == version && advance(duration, info, position)
             if accepted {
                 self.stateLock.withLock {
                     self.activeLoadID = UUID()
-                    self.cachedDuration = duration
+                    // A tap may have arrived during advance(). Rebase the latest clock
+                    // before replacing the outgoing duration, retaining any remaining lag.
+                    self.displayElapsedTime = self.boundaryOffsetLocked
                     self.displayBaseTime = 0
-                    self.displayElapsedTime = min(duration, self.displayOverflow)
-                    self.displayOverflow = 0
+                    self.cachedDuration = duration
                 }
             }
             self.controlQueue.async {

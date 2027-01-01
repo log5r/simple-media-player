@@ -277,3 +277,56 @@ struct GaplessPlaybackTests {
         try #require(condition())
     }
 }
+
+extension GaplessPlaybackTests {
+    @Test(arguments: [-9_600, 0, 9_600])
+    func boundaryRetainsSignedOutputClockOffset(offsetFrames: Int) async throws {
+        let source = try source(Array(repeating: 0, count: 48_000))
+        defer { source.remove() }
+        let preload = AudioPreload(url: source.url, normalize: false)
+        await preload.task.value
+        let audio = try #require(preload.takeAudio(for: source.url))
+        let held = HeldFinishNotifications()
+        let service = AudioEngineService(analyzer: SpectrumAnalyzer(), deliverFinishNotification: held.enqueue)
+        defer { service.suspend() }
+        // Drive the real boundary callback without a device racing the simulated taps.
+        var published = -1.0
+        service.controlQueue.sync {
+            service.appliedPlaybackRequestID = service.stateLock.withLock { service.activePlaybackRequestID }
+            service.sampleRate = 48_000
+            let reservation = GaplessReservation(
+                previousGeneration: service.scheduleGeneration, audio: audio, preload: preload
+            ) { _, _, position in
+                published = position
+                return true
+            }
+            service.gapless = reservation
+            service.reachBoundary(reservation)
+        }
+        service.setCachedDuration(10)
+        service.resetDisplayClock(to: 9.75, latency: 0.05)
+        service.setDisplayClock(playing: true)
+        func tap(_ frames: Int) -> Double {
+            service.advanceDisplayClock(
+                byFrames: AVAudioFrameCount(frames), sampleRate: 48_000,
+                capturedAt: AVAudioTime(hostTime: mach_absolute_time())
+            ).time
+        }
+        let offset = Double(offsetFrames) / 48_000
+        _ = tap(4_800)
+        _ = tap(9_600 + offsetFrames)
+        #expect(abs(service.currentTime - min(10, 10 + offset)) < 1e-9)
+        try #require(held.pendingCount == 1)
+        held.deliverNext()
+        #expect(abs(published - max(0, offset)) < 1e-9)
+        #expect(abs(service.currentTime - published) < 1e-9)
+
+        // At 9.8 s the first 100 ms still belong to the old track. After 400 ms
+        // in total the new track must be at 200 ms, including when paused.
+        #expect(abs(tap(4_800) - max(0, offset + 0.1)) < 1e-9)
+        #expect(abs(tap(14_400) - (offset + 0.4)) < 1e-9)
+        service.pause()
+        let frame = service.controlQueue.sync { service.seekFrame }
+        #expect(abs(frame - AVAudioFramePosition(19_200 + offsetFrames)) <= 1)
+    }
+}

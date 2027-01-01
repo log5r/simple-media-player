@@ -75,7 +75,6 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     // Cleared as soon as a transport request supersedes the segment still audible on the control queue.
     var analysisStartTime: (hostTime: UInt64, lastRenderedSample: AVAudioFramePosition?)?
     var pendingBoundaryID: UUID?
-    var displayOverflow: TimeInterval = 0
     var displayRate: Double = 1.0
     var cachedDuration: TimeInterval = 0
     var pendingSeek: PendingSeek?

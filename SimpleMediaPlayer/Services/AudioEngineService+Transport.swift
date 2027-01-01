@@ -54,7 +54,7 @@ nonisolated extension AudioEngineService {
     var currentTime: TimeInterval {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return displayBaseTime + displayElapsedTime
+        return displayPositionLocked
     }
 
     var duration: TimeInterval {
