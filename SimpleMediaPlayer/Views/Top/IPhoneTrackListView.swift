@@ -32,7 +32,13 @@ struct IPhoneTrackListView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if playlist != nil {
+            if let playlist, playlist.isSmart {
+                ToolbarItem(placement: .topBarPinnedTrailing) {
+                    EditSmartPlaylistButton(playlist: playlist, browsingState: browsingState)
+                        .disabled(browsingState.isBulkEditMode)
+                }
+                .visibilityPriority(.high)
+            } else if playlist != nil {
                 // Keep the primary playlist action outside the Duo's vertical toolbar overflow.
                 ToolbarItem(placement: .topBarPinnedTrailing) {
                     Button("Add Tracks", systemImage: "plus") {
@@ -161,7 +167,7 @@ struct IPhoneTrackListView: View {
                     Button("Delete from Library", systemImage: "trash", role: .destructive) {
                         browsingState.deleteConfirmationItem = item
                     }
-                    if let playlist {
+                    if let playlist, !playlist.isSmart {
                         Button("Remove from Playlist", systemImage: "minus.circle") {
                             actions.removeItem(item, playlist)
                         }
@@ -173,7 +179,7 @@ struct IPhoneTrackListView: View {
             }
             .onDelete { offsets in
                 let targets = offsets.map { orderedItems[$0] }
-                if let playlist {
+                if let playlist, !playlist.isSmart {
                     targets.forEach { actions.removeItem($0, playlist) }
                 } else {
                     browsingState.deleteConfirmationItem = targets.first
@@ -217,13 +223,13 @@ struct IPhoneTrackListView: View {
         Button("Create AAC Version", systemImage: "waveform.badge.plus") { actions.createAACVersion(item) }
             .disabled(item.isVideo || !canCreateAACVersion)
         Menu("Add to Playlist", systemImage: "music.note.list") {
-            ForEach(playlists) { playlist in
+            ForEach(playlists.filter { !$0.isSmart }) { playlist in
                 Button(playlist.name) { actions.addToPlaylist(item, playlist) }
                     .disabled(playlist.contains(item))
             }
             Button("New Playlist", systemImage: "plus") { actions.createPlaylistWithItem(item) }
         }
-        if let playlist, let index = playlist.orderedItems.firstIndex(where: { $0.id == item.id }) {
+        if let playlist, !playlist.isSmart, let index = playlist.orderedItems.firstIndex(where: { $0.id == item.id }) {
             Button("Move Up", systemImage: "arrow.up") {
                 actions.moveItems(IndexSet(integer: index), index - 1, playlist)
             }.disabled(index == 0)
@@ -244,7 +250,7 @@ struct IPhoneTrackListView: View {
     }
 
     private var canReorderPlaylist: Bool {
-        guard let playlist, searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard let playlist, !playlist.isSmart, searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               searchFilter.isActive == false else { return false }
         // The displayed projection may still be completing a previous filter request.
         return orderedItems.map(\.id) == playlist.orderedItems.map(\.id)

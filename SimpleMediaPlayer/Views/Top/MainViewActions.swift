@@ -15,6 +15,7 @@ extension MainView {
     }
 
     func remove(_ item: MediaItem, from playlist: Playlist) {
+        guard !playlist.isSmart else { return }
         for entry in playlist.entries where entry.item?.id == item.id {
             modelContext.delete(entry)
         }
@@ -23,6 +24,7 @@ extension MainView {
     }
 
     func move(_ source: IndexSet, to destination: Int, in playlist: Playlist) {
+        guard !playlist.isSmart else { return }
         playlist.moveItems(fromOffsets: source, toOffset: destination)
         save()
     }
@@ -254,9 +256,19 @@ extension MainView {
     }
 
     func deletePlaylist(_ playlist: Playlist) {
-        browsingState.removePlaylist(playlist.id)
-        modelContext.delete(playlist)
-        save()
+        let id = playlist.id
+        if playlist.isSmart {
+            do {
+                try SmartPlaylistStore(context: modelContext).delete(playlist)
+            } catch {
+                player.errorMessage = L10n.format("Could not save playlist: %@", error.localizedDescription)
+                return
+            }
+        } else {
+            modelContext.delete(playlist)
+            save()
+        }
+        browsingState.removePlaylist(id)
     }
 
     func addToPlaylist(_ item: MediaItem, _ playlist: Playlist) {
@@ -264,7 +276,7 @@ extension MainView {
     }
 
     func add(_ newItems: [MediaItem], to playlist: Playlist) {
-        guard playlist.isDeleted == false, playlist.modelContext === modelContext else { return }
+        guard !playlist.isDeleted, playlist.modelContext === modelContext, !playlist.isSmart else { return }
         var existingIDs = Set(playlist.entries.compactMap { $0.item?.id })
         var nextIndex = (playlist.entries.map(\.sortIndex).max() ?? -1) + 1
 
@@ -281,7 +293,7 @@ extension MainView {
     }
 
     func removeFromSelectedPlaylist(_ item: MediaItem) {
-        guard let selectedPlaylist else { return }
+        guard let selectedPlaylist, !selectedPlaylist.isSmart else { return }
         for entry in selectedPlaylist.entries where entry.item?.id == item.id {
             modelContext.delete(entry)
         }
@@ -290,7 +302,7 @@ extension MainView {
     }
 
     func moveInSelectedPlaylist(_ item: MediaItem, by offset: Int) {
-        guard let selectedPlaylist else { return }
+        guard let selectedPlaylist, !selectedPlaylist.isSmart else { return }
         selectedPlaylist.moveItem(item, by: offset)
         save()
     }

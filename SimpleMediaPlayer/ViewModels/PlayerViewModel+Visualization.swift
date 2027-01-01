@@ -41,7 +41,17 @@ extension PlayerViewModel {
             currentTime = videoService.currentTime
             if duration <= 0, videoService.duration > 0 { duration = videoService.duration }
         } else {
-            currentTime = clockTimeAfterSectionSeek(audioEngine.currentTime)
+            if isPlaying { listeningHistory.observe(playbackTarget, output: audioEngine.hasStartedOutput) }
+            let time = clockTimeAfterSectionSeek(audioEngine.currentTime)
+            if let loop = practice.active {
+                // Ignore the outgoing segment while the seek is waiting for its fade. The
+                // first source frame can also be a fraction of a sample earlier than A.
+                let position = loop.contains(time) ? time : loop.lowerBound
+                if position < currentTime { anchorNowPlaying(at: position) }
+                currentTime = position
+            } else {
+                currentTime = time
+            }
             if duration <= 0, audioEngine.duration > 0 { duration = audioEngine.duration }
         }
         if isPaused, nowPlayingPosition.elapsed != currentTime { anchorNowPlaying() }

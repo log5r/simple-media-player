@@ -24,6 +24,16 @@ Select a timed lyric to jump to that line. Paused playback stays paused. After s
 
 When you reopen an unfinished library video, choose whether to resume or start from the beginning. Finishing the video or deleting it from the library clears the saved position.
 
+## Practice and song discovery
+
+Open **Up Next → Practice**, set A and B at the playback positions you want, then choose **Start Loop**. The interval must be at least half a second long. When analysis is available, you can snap to a beat or loop 1, 2, 4 or 8 bars or the current section. Seeking outside the interval ends the loop. You can also save named cue points on library songs and jump to them while paused.
+
+In **Music analysis** on the LED panel, select vocals, drums, bass or other instruments to analyze and display when that part is active. Choose **Song structure and pace** to return to the original view.
+
+In **All Songs → Advanced Search**, filter by the original BPM range, tonic and major or minor key. Playback speed and pitch adjustments leave the results unchanged. Enter a name and choose **Save as Smart Playlist** to keep the search and sort order. The list updates as your library changes.
+
+In **Up Next**, **Similar Songs** adds only the suggestion you select. **Smart Shuffle** favors playing recent songs later. The app keeps up to 100 distinct library songs played for at least 10 seconds in local history. Use **Settings → Playback Controls → Clear Listening History** to erase it.
+
 ## System playback controls and video
 
 Use Now Playing in Control Center or on the Lock Screen to play, pause, move between tracks, and seek. Supported headphones and Mac media keys also control playback. Stopping an audio track leaves it available to restart from the beginning. Clearing the queue removes it from Now Playing.

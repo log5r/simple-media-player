@@ -231,8 +231,7 @@ extension LibraryService {
         // gone. The keys need the file, so they are read first; the entries are removed after the file, so a
         // loudness measurement that stores while the file is removed either finds it gone or is removed here.
         let derivedEntries = Set(originals.flatMap { original in
-            [
-                MusicAnalysisCache.entryURL(forOriginalURL: original, attributesOf: url),
+            MusicAnalysisCache.removalEntries(forOriginalURL: original, attributesOf: url) + [
                 AudioLoudnessCache.entryURL(forOriginalURL: original, attributesOf: url)
             ].compactMap(\.self)
         })

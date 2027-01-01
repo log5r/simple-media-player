@@ -89,15 +89,14 @@ nonisolated enum MusicLibraryTemporaryFiles {
                     .appendingPathComponent(playback, isDirectory: true)
                     .appendingPathComponent(session.lastPathComponent, isDirectory: true)
                     .appendingPathComponent(file.lastPathComponent)
-                let entries = [
-                    MusicAnalysisCache.entryURL(
-                        forOriginalURL: original, attributesOf: file, in: analysisCacheDirectory
-                    ),
+                let entries = MusicAnalysisCache.removalEntries(
+                    forOriginalURL: original, attributesOf: file, in: analysisCacheDirectory
+                ) + [
                     AudioLoudnessCache.entryURL(
                         forOriginalURL: original, attributesOf: file, in: loudnessCacheDirectory
                     )
-                ]
-                for entry in entries.compactMap(\.self) {
+                ].compactMap(\.self)
+                for entry in entries {
                     try? manager.removeItem(at: entry)
                 }
             }

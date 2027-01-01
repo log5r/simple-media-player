@@ -3,6 +3,24 @@ import Testing
 
 struct LocalizationTests {
     @Test(arguments: ["en", "ja"])
+    func instrumentDisplayAndAccessibilityAreLocalized(language: String) throws {
+        let bundle = try localizedBundle(language)
+        let labels = [
+            "Song structure and pace": "曲構成と勢い",
+            "Vocals": "ボーカル", "Drums": "ドラム", "Bass": "ベース", "Other instruments": "その他の楽器",
+            "Activity unavailable": "活動区間を解析できません", "No activity detected": "検出なし",
+            "Inactive": "演奏なし", "Active": "演奏中",
+            "Choose song structure or instrument activity": "曲構成、またはボーカルや楽器の活動区間の表示を選びます"
+        ]
+        for (key, translation) in labels {
+            let localized = bundle.localizedString(forKey: key, value: nil, table: nil)
+            #expect(localized == (language == "ja" ? translation : key))
+        }
+        let format = bundle.localizedString(forKey: "Active %d%%", value: nil, table: nil)
+        #expect(String(format: format, 75) == (language == "ja" ? "演奏中 75%" : "Active 75%"))
+    }
+
+    @Test(arguments: ["en", "ja"])
     func videoControlsAndThumbnailsAreLocalized(language: String) throws {
         let bundle = try localizedBundle(language)
         let translations = [
@@ -233,5 +251,50 @@ struct LocalizationTests {
             arguments.append("\(position):\(length)\(conversion)")
         }
         return arguments.sorted()
+    }
+}
+
+extension LocalizationTests {
+    @Test(arguments: ["en", "ja"])
+    func smartPlaylistAndOriginalKeyAccessibility(language: String) throws {
+        let bundle = try localizedBundle(language)
+        let translations = [
+            "Save as Smart Playlist": "スマートプレイリストとして保存",
+            "Smart Playlist": "スマートプレイリスト",
+            "Edit Smart Playlist": "スマートプレイリストを編集",
+            "Original Tempo and Key": "原曲のテンポとキー",
+            "Minimum BPM": "BPMの下限",
+            "Maximum BPM": "BPMの上限",
+            "Tonic": "主音",
+            "Major": "長調",
+            "Minor": "短調",
+            "Note C": "シー",
+            "F sharp or G flat": "エフシャープまたはジーフラット",
+            "Not Analyzed": "未解析",
+            "Analysis Failed": "解析失敗"
+        ]
+        for (key, translation) in translations {
+            let localized = bundle.localizedString(forKey: key, value: nil, table: nil)
+            #expect(localized == (language == "ja" ? translation : key))
+        }
+    }
+}
+
+extension LocalizationTests {
+    @Test(arguments: ["en", "ja"])
+    func practiceAndDiscoveryControlsAreLocalized(language: String) throws {
+        let bundle = try localizedBundle(language)
+        let translations = [
+            "Practice": "練習", "Set A": "A点を設定", "Set B": "B点を設定",
+            "Snap to Beat": "拍に合わせる", "Current Section": "現在のセクション",
+            "Add Cue Point": "キューポイントを追加", "Jump to %@": "%@に移動",
+            "Smart Shuffle": "スマートシャッフル", "Smart Shuffle On": "スマートシャッフルオン",
+            "Clear Listening History": "再生履歴を消去", "Similar Songs": "似ている曲",
+            "Instrument activity": "楽器の活動区間", "%lld%% match · %@": "一致度%lld%%・%@"
+        ]
+        for (key, translation) in translations {
+            let localized = bundle.localizedString(forKey: key, value: nil, table: nil)
+            #expect(localized == (language == "ja" ? translation : key))
+        }
     }
 }

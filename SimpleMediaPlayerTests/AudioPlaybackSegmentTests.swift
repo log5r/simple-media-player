@@ -59,6 +59,21 @@ struct AudioPlaybackSegmentTests {
         }
     }
 
+    @Test func loopSpanningMoreThanUInt32FramesWrapsWithoutBufferingTheEntireRange() throws {
+        let source = try PitchProcessingSource(sampleRate: 48_000, channelCount: 1, samples: [0])
+        defer { source.remove() }
+        let start = limit + 100
+        let end = start + limit + 1
+        try extendSilentCAF(source.url, to: end)
+        let file = try AVAudioFile(forReading: source.url)
+        let reader = try AudioLoopReader(file: file, frames: start..<end, startingAt: end - 100,
+                                         format: file.processingFormat)
+        let buffer = try reader.nextBuffer()
+        #expect(buffer.frameLength == 12_000)
+        #expect(file.framePosition >= start + 11_900)
+        #expect(file.framePosition < start + 24_000)
+    }
+
     @Test func playerRefillsTheQueueAndFinishesOnlyAfterTheLastSegment() async throws {
         // Exercise real callbacks for four half-second segments and a shorter tail.
         let source = try PitchProcessingSource(

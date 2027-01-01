@@ -58,7 +58,8 @@ struct QueueControls: View {
 
     var body: some View {
         let shuffled = player.playbackQueue.isShuffled
-        let shuffleLabel: LocalizedStringKey = shuffled ? "Shuffle On" : "Shuffle Off"
+        let shuffleLabel: LocalizedStringKey = player.playbackQueue.smartShuffle
+            ? "Smart Shuffle On" : (shuffled ? "Shuffle On" : "Shuffle Off")
         Group {
             Button(shuffleLabel, systemImage: shuffled ? "shuffle.circle.fill" : "shuffle") {
                 player.playbackQueue.toggleShuffle()
@@ -130,6 +131,7 @@ struct PlaybackQueueView: View {
                 if let id { proxy.scrollTo(id, anchor: .center) }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { QueueSongControls(player: player) }
     }
 
     private func trackButton(_ entry: PlaybackQueue.Entry, current: Bool, next: Bool) -> some View {

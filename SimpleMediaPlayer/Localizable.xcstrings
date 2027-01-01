@@ -5448,6 +5448,816 @@
           }
         }
       }
+    },
+    "Vocals" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボーカル"
+          }
+        }
+      }
+    },
+    "Drums" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドラム"
+          }
+        }
+      }
+    },
+    "Bass" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベース"
+          }
+        }
+      }
+    },
+    "Other instruments" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その他の楽器"
+          }
+        }
+      }
+    },
+    "Song structure and pace" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "曲構成と勢い"
+          }
+        }
+      }
+    },
+    "Choose song structure or instrument activity" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "曲構成、またはボーカルや楽器の活動区間の表示を選びます"
+          }
+        }
+      }
+    },
+    "Activity unavailable" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活動区間を解析できません"
+          }
+        }
+      }
+    },
+    "No activity detected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検出なし"
+          }
+        }
+      }
+    },
+    "Inactive" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演奏なし"
+          }
+        }
+      }
+    },
+    "Active" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演奏中"
+          }
+        }
+      }
+    },
+    "Active %d%%" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "演奏中 %d%%"
+          }
+        }
+      }
+    },
+    "Practice" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "練習"
+          }
+        }
+      }
+    },
+    "Looping" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "区間リピート中"
+          }
+        }
+      }
+    },
+    "Start Loop" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リピート開始"
+          }
+        }
+      }
+    },
+    "End Loop" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リピート解除"
+          }
+        }
+      }
+    },
+    "Snap to Beat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拍に合わせる"
+          }
+        }
+      }
+    },
+    "A–B Loop" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A–B区間リピート"
+          }
+        }
+      }
+    },
+    "Set B at least half a second after A." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "B点はA点から0.5秒以上後に設定してください。"
+          }
+        }
+      }
+    },
+    "Seeking outside the loop ends it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "区間外に移動するとリピートを解除します。"
+          }
+        }
+      }
+    },
+    "Set A" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A点を設定"
+          }
+        }
+      }
+    },
+    "Set B" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "B点を設定"
+          }
+        }
+      }
+    },
+    "Not Set" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未設定"
+          }
+        }
+      }
+    },
+    "1 Bar" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1小節"
+          }
+        }
+      }
+    },
+    "%d Bars" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%d小節"
+          }
+        }
+      }
+    },
+    "Current Section" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のセクション"
+          }
+        }
+      }
+    },
+    "Loop from Analysis" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析結果からリピート"
+          }
+        }
+      }
+    },
+    "Use A and B when there are no reliable boundaries. Snapping uses beats within 0.25 seconds." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "区切りが不明な場合はA点とB点を手動で指定できます。「拍に合わせる」は0.25秒以内の拍に位置を合わせます。"
+          }
+        }
+      }
+    },
+    "Unavailable" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "利用できません"
+          }
+        }
+      }
+    },
+    "Cue Points" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューポイント"
+          }
+        }
+      }
+    },
+    "Save this track to the library to add cue points." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューポイントを追加するには、曲をライブラリに保存してください。"
+          }
+        }
+      }
+    },
+    "Add Cue Point" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューポイントを追加"
+          }
+        }
+      }
+    },
+    "Cue Point" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューポイント"
+          }
+        }
+      }
+    },
+    "Jump to %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@に移動"
+          }
+        }
+      }
+    },
+    "Edit cue point %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューポイント「%@」を編集"
+          }
+        }
+      }
+    },
+    "Smart Shuffle" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートシャッフル"
+          }
+        }
+      }
+    },
+    "Smart Shuffle On" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートシャッフルオン"
+          }
+        }
+      }
+    },
+    "Clear Listening History" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生履歴を消去"
+          }
+        }
+      }
+    },
+    "Clear Listening History?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生履歴を消去しますか？"
+          }
+        }
+      }
+    },
+    "Smart Shuffle remembers the last 100 library songs played for 10 seconds on this device." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートシャッフルは、この端末で10秒以上再生したライブラリの曲を直近100曲まで記録します。"
+          }
+        }
+      }
+    },
+    "Similar Songs" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "似ている曲"
+          }
+        }
+      }
+    },
+    "Finding similar songs…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "似ている曲を検索中…"
+          }
+        }
+      }
+    },
+    "Play a library song and wait for analysis." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリの曲を再生して、解析が終わるまでお待ちください。"
+          }
+        }
+      }
+    },
+    "Only analyzed library songs with comparable features appear here. Play more songs to add matches." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析済みの曲のうち、比較できる特徴がある曲を表示します。ライブラリのほかの曲も再生すると、候補が増えます。"
+          }
+        }
+      }
+    },
+    "Based on %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」に似ている曲"
+          }
+        }
+      }
+    },
+    "Tempo" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テンポ"
+          }
+        }
+      }
+    },
+    "Energy" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "曲の勢い"
+          }
+        }
+      }
+    },
+    "Instrument activity" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "楽器の活動区間"
+          }
+        }
+      }
+    },
+    "%lld%% match · %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一致度%lld%%・%@"
+          }
+        }
+      }
+    },
+    "Any" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指定なし"
+          }
+        }
+      }
+    },
+    "Analyzed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析済み"
+          }
+        }
+      }
+    },
+    "Not Analyzed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未解析"
+          }
+        }
+      }
+    },
+    "Analysis Failed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析失敗"
+          }
+        }
+      }
+    },
+    "Save as Smart Playlist" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートプレイリストとして保存"
+          }
+        }
+      }
+    },
+    "Save the current search and sort order. Matching items update automatically." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の検索条件と並び順を保存します。条件に合う項目は自動で更新されます。"
+          }
+        }
+      }
+    },
+    "Minimum BPM" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BPMの下限"
+          }
+        }
+      }
+    },
+    "Maximum BPM" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BPMの上限"
+          }
+        }
+      }
+    },
+    "Enter a valid BPM range, with the minimum first." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BPMの下限と上限を小さい順に指定してください。"
+          }
+        }
+      }
+    },
+    "Tonic" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主音"
+          }
+        }
+      }
+    },
+    "Mode" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調性"
+          }
+        }
+      }
+    },
+    "Major" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長調"
+          }
+        }
+      }
+    },
+    "Minor" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短調"
+          }
+        }
+      }
+    },
+    "Analysis Status" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析状況"
+          }
+        }
+      }
+    },
+    "Original Tempo and Key" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原曲のテンポとキー"
+          }
+        }
+      }
+    },
+    "The BPM range counts as one filter. Tonic and mode together count as one key filter." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BPMの範囲で1つの条件、主音と調性を合わせて1つのキー条件として検索します。"
+          }
+        }
+      }
+    },
+    "C sharp or D flat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シーシャープまたはディーフラット"
+          }
+        }
+      }
+    },
+    "D sharp or E flat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディーシャープまたはイーフラット"
+          }
+        }
+      }
+    },
+    "F sharp or G flat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エフシャープまたはジーフラット"
+          }
+        }
+      }
+    },
+    "G sharp or A flat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ジーシャープまたはエーフラット"
+          }
+        }
+      }
+    },
+    "A sharp or B flat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エーシャープまたはビーフラット"
+          }
+        }
+      }
+    },
+    "Media" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メディア"
+          }
+        }
+      }
+    },
+    "All Media" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのメディア"
+          }
+        }
+      }
+    },
+    "Smart Playlist" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートプレイリスト"
+          }
+        }
+      }
+    },
+    "Edit Smart Playlist" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートプレイリストを編集"
+          }
+        }
+      }
+    },
+    "No items match these filters. You can edit the smart playlist at any time." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "条件に合う項目がありません。スマートプレイリストの条件はいつでも編集できます。"
+          }
+        }
+      }
+    },
+    "Note C" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シー"
+          }
+        }
+      }
+    },
+    "Note D" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディー"
+          }
+        }
+      }
+    },
+    "Note E" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "イー"
+          }
+        }
+      }
+    },
+    "Note F" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エフ"
+          }
+        }
+      }
+    },
+    "Note G" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ジー"
+          }
+        }
+      }
+    },
+    "Note A" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エー"
+          }
+        }
+      }
+    },
+    "Note B" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビー"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

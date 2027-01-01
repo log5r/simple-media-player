@@ -8,6 +8,7 @@ nonisolated struct PendingSeek {
     }
 
     let time: TimeInterval
+    let loop: Range<TimeInterval>?
     var autoPlay: Bool
     let loadID: UUID
     var stage: Stage
@@ -51,6 +52,8 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     var loadGeneration = 0
     var playWhenReady = false
     var playbackSegments: AudioPlaybackSegments?
+    var loopFrames: Range<AVAudioFramePosition>?
+    var loopReader: AudioLoopReader?
     var seekFrame: AVAudioFramePosition = 0
     var sampleRate: Double = 44_100
     var scheduleGeneration = 0
@@ -64,6 +67,7 @@ nonisolated final class AudioEngineService: @unchecked Sendable {
     let stateLock = NSLock()
     var displayBaseTime: TimeInterval = 0
     var displayElapsedTime: TimeInterval = 0
+    var displayLoop: Range<TimeInterval>?
     var displayLatencyRemaining: TimeInterval = 0
     var displayIsPlaying = false
     // Cleared as soon as a transport request supersedes the segment still audible on the control queue.

@@ -50,7 +50,13 @@ struct PhoneLEDContent: View {
                     .modifier(DuoPanelRegionDiagnostics(regionID: "phoneDeckSpectrum"))
                     #endif
             } else {
-                PlaybackProgressStrip(player: player, color: palette.primaryColor)
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 0) {
+                        MusicAnalysisStripView(player: player, palette: palette, mediaInfoStyle: mediaInfoStyle)
+                        PlaybackProgressStrip(player: player, color: palette.primaryColor)
+                    }
+                    PlaybackProgressStrip(player: player, color: palette.primaryColor)
+                }
             }
         }
         .foregroundStyle(palette.primaryColor)

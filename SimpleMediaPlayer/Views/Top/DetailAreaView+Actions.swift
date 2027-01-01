@@ -63,7 +63,7 @@ extension DetailAreaView {
             createPlaylist: AppMenuAction {
                 createPlaylist()
             },
-            addTracksToPlaylist: AppMenuAction(isEnabled: activePlaylist != nil && isBusy == false) {
+            addTracksToPlaylist: AppMenuAction(isEnabled: activePlaylist?.isSmart == false && !isBusy) {
                 showAddToPlaylistSheet()
             },
             beginMultipleEdit: AppMenuAction(

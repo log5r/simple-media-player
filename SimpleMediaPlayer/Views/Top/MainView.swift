@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 import AppKit
 #endif
 
-nonisolated enum LibrarySection: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum LibrarySection: String, CaseIterable, Identifiable, Sendable, Codable {
     case allSongs
     case allVideos
     case albums
@@ -41,7 +41,7 @@ enum SidebarSelection: Hashable {
     case playlist(UUID)
 }
 
-nonisolated enum LibrarySortField: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum LibrarySortField: String, CaseIterable, Identifiable, Sendable, Codable {
     case dateAdded
     case title
     case artist
@@ -268,7 +268,7 @@ nonisolated enum LibrarySortField: String, CaseIterable, Identifiable, Sendable 
     }
 }
 
-nonisolated enum LibrarySortDirection: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum LibrarySortDirection: String, CaseIterable, Identifiable, Sendable, Codable {
     case ascending
     case descending
 

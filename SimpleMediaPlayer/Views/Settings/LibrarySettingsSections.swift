@@ -25,6 +25,8 @@ struct AudioSettingsSection: View {
 }
 
 struct PlaybackControlsSettingsSection: View {
+    let player: PlayerViewModel?
+    @State private var confirmsClear = false
     @AppStorage(AppSettingsKey.sectionNavigationEnabled)
     private var sectionNavigationEnabled = AppSettingsDefault.sectionNavigationEnabled
 
@@ -41,6 +43,15 @@ struct PlaybackControlsSettingsSection: View {
             )
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let player {
+                Button("Clear Listening History", role: .destructive) { confirmsClear = true }
+                    .confirmationDialog("Clear Listening History?", isPresented: $confirmsClear) {
+                        Button("Clear Listening History", role: .destructive) { player.listeningHistory.clear() }
+                    }
+                Text("Smart Shuffle remembers the last 100 library songs played for 10 seconds on this device.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

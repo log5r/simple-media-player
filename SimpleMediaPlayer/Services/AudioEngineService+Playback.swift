@@ -24,12 +24,12 @@ nonisolated extension AudioEngineService {
     }
 
     // シーク連打に備えて最新の要求だけを保持し、制御キューでその要求の順番が来たら適用する。
-    func seek(to time: TimeInterval, autoPlay: Bool) {
+    func seek(to time: TimeInterval, autoPlay: Bool, loop: Range<TimeInterval>? = nil) {
         stateLock.lock()
         let requestID = activeLoadID
         let playbackRequestID = renewPlaybackRequestLocked()
         let stage = PendingSeek.Stage.queued(playbackRequestID)
-        pendingSeek = PendingSeek(time: time, autoPlay: autoPlay, loadID: requestID, stage: stage)
+        pendingSeek = PendingSeek(time: time, loop: loop, autoPlay: autoPlay, loadID: requestID, stage: stage)
         stateLock.unlock()
         controlQueue.async {
             self.appliedPlaybackRequestID = playbackRequestID
@@ -114,6 +114,7 @@ nonisolated extension AudioEngineService {
         guard let audioFile, let requestID = appliedPlaybackRequestID,
               isActivePlaybackRequest(requestID) else { return }
         idleSuspension.cancel()
+        seekFrame = playbackStartFrame()
         guard seekFrame < audioFile.length else {
             finishPlayback(at: audioFile.length)
             return
@@ -123,7 +124,7 @@ nonisolated extension AudioEngineService {
             try startEngineIfNeeded()
             guard continuePlayback(ifCurrent: requestID) else { return }
             if playerNode.isPlaying == false {
-                schedule(file: audioFile, from: seekFrame)
+                try schedule(file: audioFile, from: seekFrame)
                 // schedule直後にplayすると、ファイル先読みが数msぶんしか
                 // 間に合わず冒頭で音が途切れて「プツッ」というノイズになる
                 // (起動直後・デバッガ接続時などディスク読みが遅い時に顕在化)。
@@ -151,11 +152,18 @@ nonisolated extension AudioEngineService {
             }
         } catch {
             guard continuePlayback(ifCurrent: requestID) else { return }
+            invalidateScheduledSegment()
+            playerNode.stop()
             loudnessNormalization.cancel()
             setDisplayClock(playing: false)
             suspendAfterTail()
             reportError(error, playbackRequestID: requestID)
         }
+    }
+
+    private func playbackStartFrame() -> AVAudioFramePosition {
+        guard let loopFrames, !loopFrames.contains(seekFrame) else { return seekFrame }
+        return loopFrames.lowerBound
     }
 
     // If playAudio() fails, discard all queued segments and their callbacks before the next play().
@@ -199,6 +207,7 @@ nonisolated extension AudioEngineService {
 
     func performStop(reset: Bool) {
         loudnessNormalization.cancel()
+        if reset { loopFrames = nil }
         let stoppedTime = currentTime
         setDisplayClock(playing: false)
         invalidateScheduledSegment()

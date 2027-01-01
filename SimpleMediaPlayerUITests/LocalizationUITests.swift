@@ -58,6 +58,21 @@ final class LocalizationUITests: XCTestCase {
         attachScreenshot(of: app, named: "\(name) Settings")
         XCTAssertEqual(closeButton.label, close)
         closeButton.click()
+
+        let queue = app.buttons["showQueue"]
+        XCTAssertTrue(queue.waitForExistence(timeout: 5))
+        queue.click()
+        let labels = [
+            "practiceButton": language == "ja" ? "練習" : "Practice",
+            "smartShuffle": language == "ja" ? "スマートシャッフル" : "Smart Shuffle",
+            "similarSongs": language == "ja" ? "似ている曲" : "Similar Songs"
+        ]
+        for (identifier, expected) in labels {
+            let button = app.buttons[identifier]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertEqual(button.label.isEmpty ? button.title : button.label, expected)
+        }
+        attachScreenshot(of: app, named: "\(name) Up Next")
     }
 
     @MainActor

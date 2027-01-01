@@ -42,7 +42,6 @@ struct SidebarView: View {
             ) { playlist in
                 Button("Delete", role: .destructive) {
                     deletePlaylist(playlist)
-                    browsingState.removePlaylist(playlist.id)
                     browsingState.playlistToDelete = nil
                 }
                 Button("Cancel", role: .cancel) {
@@ -106,7 +105,8 @@ struct SidebarView: View {
     }
 
     private func playlistRow(_ playlist: Playlist) -> some View {
-        Label(playlist.name, systemImage: "music.note.list")
+        Label(playlist.name, systemImage: playlist.icon)
+            .accessibilityValue(playlist.isSmart ? L10n.string("Smart Playlist") : "")
             .lineLimit(1)
             .tag(SidebarSelection.playlist(playlist.id))
             .accessibilityElement(children: .combine)
@@ -122,10 +122,14 @@ struct SidebarView: View {
 
     @ViewBuilder
     private func playlistMenu(for playlist: Playlist) -> some View {
-        Button {
-            beginRename(playlist)
-        } label: {
-            Label("Rename", systemImage: "pencil")
+        if playlist.isSmart {
+            EditSmartPlaylistButton(playlist: playlist, browsingState: browsingState)
+        } else {
+            Button {
+                beginRename(playlist)
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
         }
 
         Button(role: .destructive) {

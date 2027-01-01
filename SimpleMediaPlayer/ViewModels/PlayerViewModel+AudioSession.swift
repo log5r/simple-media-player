@@ -2,8 +2,10 @@ import Foundation
 
 extension PlayerViewModel {
     func configurePlaybackCallbacks() {
+        musicAnalysis.instruments.onStart = { [weak self] in self?.trackTransientAnalysis($0) }
         audioEngine.onOutputStarted = { [weak self] in
             guard let self, isPlaying, !isVideoMode, pendingMediaLoad == nil else { return }
+            listeningHistory.observe(playbackTarget, output: true)
             anchorNowPlaying(at: audioEngine.currentTime)
         }
         audioEngine.onError = { [weak self] failure in
@@ -57,16 +59,18 @@ extension PlayerViewModel {
     }
 
     private func loadAudio(_ url: URL, preload: AudioPreload?) {
-        let analysis = musicAnalysis.load(url: url)
-        if isPlayingTransientItem {
-            // A queued library track may outlive cancelled Music cache writes.
-            let previous = transientAnalysis
-            transientAnalysis = Task {
-                await previous?.value
-                await analysis?.value
-            }
-        }
+        trackTransientAnalysis(musicAnalysis.load(url: url, target: playbackTarget))
         audioEngine.load(url: url, preload: preload)
+    }
+
+    private func trackTransientAnalysis(_ analysis: Task<Void, Never>?) {
+        guard isPlayingTransientItem, let analysis else { return }
+        // A queued library track may outlive cancelled Music cache writes, including optional analyses.
+        let previous = transientAnalysis
+        transientAnalysis = Task {
+            await previous?.value
+            await analysis.value
+        }
     }
 
     private func loadVideo(_ url: URL, isCurrent: @escaping @MainActor () -> Bool) async {

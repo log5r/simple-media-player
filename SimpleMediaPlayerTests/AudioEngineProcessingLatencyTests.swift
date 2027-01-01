@@ -65,6 +65,11 @@ struct AudioEngineProcessingLatencyTests {
             hostTime: mach_absolute_time(), sampleTime: oldRender.sampleTime, atRate: oldRender.sampleRate
         )
         #expect(fixture.generation(at: buffered) == 0)
+        let oldBatch = AVAudioTime(sampleTime: oldRender.sampleTime - 14_400, atRate: 48_000)
+        let late = service.advanceDisplayClock(byFrames: 14_400, sampleRate: 48_000, capturedAt: oldBatch)
+        #expect(late.analysisGeneration == 0)
+        #expect(late.time == 3)
+        #expect(service.currentTime == 3)
         let seekBoundary = fixture.frames.count
         try fixture.probe.renderSecond()
         try await fixture.waitUntil { fixture.frames.count > seekBoundary }

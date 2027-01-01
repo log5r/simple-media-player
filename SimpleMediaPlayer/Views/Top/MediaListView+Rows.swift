@@ -94,7 +94,7 @@ extension MediaListView {
 
         Divider()
 
-        if activePlaylist != nil { playlistRowMenu(for: item) }
+        if activePlaylist?.isSmart == false { playlistRowMenu(for: item) }
 
         addToPlaylistMenu(for: item)
 
@@ -140,11 +140,12 @@ extension MediaListView {
                 Label("New Playlist", systemImage: "plus")
             }
 
-            if playlists.isEmpty == false {
+            let manual = playlists.filter { !$0.isSmart }
+            if !manual.isEmpty {
                 Divider()
             }
 
-            ForEach(playlists) { playlist in
+            ForEach(manual) { playlist in
                 Button {
                     addToPlaylist(item, playlist)
                 } label: {

@@ -57,6 +57,12 @@ def instrument(name, text):
         text = "import SwiftUI\n" + text[text.index("enum MediaListColumn:"):text.index("enum AppearanceMode:")]
     if name == "MainView":
         insert("let comparison = compare(lhs, rhs)", "Probe.comparisons.wrappingAdd(1, ordering: .relaxed)")
+    if name == "SmartPlaylist":
+        insert("guard let smartRulesData else { return nil }",
+               "Probe.ruleDecodes.wrappingAdd(1, ordering: .relaxed)")
+    if name == "TrackAnalysisSummary":
+        insert("var analysisSummary: TrackAnalysisSummary? {\n        get {",
+               "Probe.summaryReads.wrappingAdd(1, ordering: .relaxed)")
     if name == "LibraryListSnapshot":
         insert("@MainActor init(item: MediaItem) {", "Probe.sample.capturedItems += 1")
     if name in ("LibraryListProjection", "PlaylistAddCandidateProjection"):
@@ -82,7 +88,12 @@ def instrument(name, text):
 
 def build(directory, revision):
     sources = []
-    for stem in SOURCES:
+    # Keep prior revisions measurable with the current driver.
+    smart = "SimpleMediaPlayer/Models/SmartPlaylist.swift"
+    has_smart_lists = (bool(read("git", "ls-tree", "--name-only", revision, smart))
+                       if revision else (ROOT / smart).exists())
+    extra = ["Models/SmartPlaylist", "Models/TrackAnalysisSummary"] if has_smart_lists else []
+    for stem in SOURCES + extra:
         relative = f"SimpleMediaPlayer/{stem}.swift"
         source = (read("git", "show", f"{revision}:{relative}") if revision
                   else (ROOT / relative).read_text())
@@ -95,7 +106,7 @@ def build(directory, revision):
     binary = directory / "benchmark"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-O", "-whole-module-optimization",
                     "-module-cache-path", ROOT / ".build/LibraryBenchmarkModules",
-                    *sources, "-o", binary], check=True)
+                    *(["-D", "SMART_PLAYLISTS"] if has_smart_lists else []), *sources, "-o", binary], check=True)
     return binary, {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
 
 
@@ -104,7 +115,9 @@ def summarize(rows, path):
     for row in rows:
         group = groups.setdefault((row["size"], row["operation"]), {})
         for metric, value in row.items():
-            if metric.endswith(("MS", "MiB")) or metric in ("comparisons", "capturedItems", "fullCaptures"):
+            if metric.endswith(("MS", "MiB")) or metric in (
+                "comparisons", "capturedItems", "fullCaptures", "ruleDecodes", "summaryReads"
+            ):
                 group.setdefault(metric, []).extend(value if isinstance(value, list) else [value])
     with path.open("w") as output:
         writer = csv.writer(output)

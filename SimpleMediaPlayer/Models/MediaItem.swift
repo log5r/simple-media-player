@@ -32,6 +32,14 @@ nonisolated final class MediaItem {
     // Set before writing tags and cleared in the same save as the edited values.
     var pendingTagBackupID: UUID?
     var bookmarkData: Data
+    var summaryVersion: String?
+    var summarySourceKey: String?
+    var summaryFailed = false
+    var summaryBPM: Double?
+    var summaryTonic: Int?
+    var summaryMinor: Bool?
+    var summaryPace: Double?
+    var summaryActivity: [Double]?
     var artworkID: UUID?
     @Relationship(deleteRule: .cascade)
     var artwork: MediaArtwork?
@@ -44,6 +52,7 @@ nonisolated final class MediaItem {
     var importFingerprint: String? = nil
     // Music library persistent ID of the song an import was exported from; exports never share bytes.
     var musicLibraryItemID: String?
+    var cuePointData: Data?
 
     init(
         id: UUID = UUID(),
@@ -132,6 +141,8 @@ nonisolated final class Playlist {
     var id: UUID
     var name: String
     var createdAt: Date
+    // Nil keeps existing playlists manual. Smart playlists store only the search and order.
+    var smartRulesData: Data?
     @Relationship(deleteRule: .cascade, inverse: \PlaylistEntry.playlist)
     var entries: [PlaylistEntry]
 

@@ -35,7 +35,7 @@ protocol AudioPlaybackControlling: AnyObject {
     func pause()
     func stop(reset: Bool)
     func suspend()
-    func seek(to time: TimeInterval, autoPlay: Bool)
+    func seek(to time: TimeInterval, autoPlay: Bool, loop: Range<TimeInterval>?)
     func resetEngine()
 }
 

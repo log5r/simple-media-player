@@ -19,13 +19,11 @@ struct MainView: View {
         get { browsingState.selection }
         nonmutating set { browsingState.select(newValue) }
     }
-    var searchText: String {
-        get { browsingState.searchText }
-        nonmutating set { browsingState.searchText = newValue }
+    var listSearchText: Binding<String> {
+        selectedPlaylist?.isSmart == true ? $browsingState.smartSearchText : $browsingState.searchText
     }
-    var searchFilter: LibrarySearchFilter {
-        get { browsingState.searchFilter }
-        nonmutating set { browsingState.searchFilter = newValue }
+    var listSearchFilter: Binding<LibrarySearchFilter> {
+        selectedPlaylist?.isSmart == true ? $browsingState.smartSearchFilter : $browsingState.searchFilter
     }
     @State var pendingImportErrors: [String] = []
     @State var importErrorMessage: String?
@@ -233,8 +231,8 @@ extension MainView {
             playlist: selectedPlaylist,
             request: LibraryListRequest(
                 section: selectedSection,
-                searchText: searchText,
-                searchFilter: searchFilter,
+                searchText: listSearchText.wrappedValue,
+                searchFilter: listSearchFilter.wrappedValue,
                 sortField: librarySortField,
                 sortDirection: librarySortDirection
             )
@@ -262,7 +260,7 @@ extension MainView {
                 if let detailSearchPlacement {
                     libraryDetail
                         .safeAreaPadding(.bottom, detailBottomSafeAreaPadding)
-                        .searchable(text: $browsingState.searchText, placement: detailSearchPlacement, prompt: "Search")
+                        .searchable(text: listSearchText, placement: detailSearchPlacement, prompt: "Search")
                 } else {
                     libraryDetail
                 }
@@ -280,8 +278,8 @@ extension MainView {
                     selectedSection: selectedSection,
                     activePlaylist: selectedPlaylist,
                     title: navigationTitle,
-                    searchText: $browsingState.searchText,
-                    searchFilter: $browsingState.searchFilter,
+                    searchText: listSearchText,
+                    searchFilter: listSearchFilter,
                     librarySortField: $browsingState.sortField,
                     librarySortDirection: $browsingState.sortDirection,
                     showLyricsPanel: $showLyricsPanel,
@@ -300,7 +298,7 @@ extension MainView {
                     aacVersionSourceTitle: aacVersionSourceTitle,
                     createPlaylist: { _ = createPlaylist() },
                     showAddToPlaylistSheet: {
-                        if let selectedPlaylist {
+                        if let selectedPlaylist, !selectedPlaylist.isSmart {
                             addToPlaylistTarget = selectedPlaylist
                         }
                     },
